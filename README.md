@@ -110,4 +110,4 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR = "https://npmmirror.com/mirrors/electron-
 - 安装向导为 WiX 内置简体中文界面（`msi.additionalLightArgs: ["-cultures:zh-cn"]`），否则 WiX 4 会因中文产品名在 1252 代码页下报 `LGHT0311`。
 - Tailwind 使用 Play CDN 脚本本地副本，运行时会在控制台打印一条「不应用于生产环境」的提示，不影响功能。
 - Inter 字体仅含拉丁子集，中文按原逻辑回退到系统字体（Microsoft YaHei 等）。
-- 原始导出文件保留在提交历史首个 commit 中。
+- 原始 Gemini 导出文件保留在仓库 `docs/original-gemini-export.html`。
