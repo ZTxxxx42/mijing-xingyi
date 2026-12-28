@@ -273,14 +273,23 @@ const MINIMAL_READY_EXPR = `(() => {
 })()`;
 
 const FPS_EXPR = `new Promise((resolve) => {
-  let frames = 0;
+  const hasCounter = typeof window.__mjRendered === 'number';
+  const startCount = hasCounter ? window.__mjRendered : 0;
+  let raf = 0;
   const start = performance.now();
   function tick() {
-    frames++;
+    raf++;
     const now = performance.now();
     const elapsed = now - start;
     if (elapsed >= 3000) {
-      resolve(JSON.stringify({ frames, elapsedMs: elapsed, fps: frames / (elapsed / 1000) }));
+      const frames = hasCounter ? window.__mjRendered - startCount : raf;
+      resolve(JSON.stringify({
+        frames,
+        rafCallbacks: raf,
+        mode: hasCounter ? 'render' : 'raf',
+        elapsedMs: elapsed,
+        fps: frames / (elapsed / 1000),
+      }));
     } else {
       requestAnimationFrame(tick);
     }
@@ -613,7 +622,8 @@ function formatReport(ctx) {
   L.push('    宿主 WorkingSet64/PrivateMemorySize64 与全部子进程（msedgewebview2.exe 等）合计。');
   L.push('  - 空闲 CPU: 静置后约 10s 窗口内，宿主+全部子进程 CPU 时间（Process CPU 秒）增量 / 墙钟时间，');
   L.push('    即单核百分比（100% = 占满 1 个逻辑核心）；墙钟由 PowerShell Stopwatch 在两次采样间测得。');
-  L.push('  - rAF 帧率: 空闲时通过 CDP Runtime.evaluate 在页面内统计约 3s 的 requestAnimationFrame 次数。');
+  L.push('  - 渲染帧率: 空闲时通过 CDP Runtime.evaluate 在页面内统计约 3s 的实际渲染帧数（页面暴露 __mjRendered 计数，');
+  L.push('    渲染循环按 ≥15.5ms 间隔节流，约 60fps 封顶；无计数的旧版则退化为统计 rAF 回调次数）。');
   L.push('  - 每次运行均仅结束本次启动的进程树（taskkill /PID <pid> /T /F），并确认无残留。');
   L.push('');
 
@@ -727,10 +737,11 @@ function formatReport(ctx) {
   L.push('');
 
   // ---- FPS ----
-  L.push('[4] 页面 rAF 帧率（约 3s，CDP Runtime.evaluate）');
+  L.push('[4] 页面渲染帧率（约 3s，CDP Runtime.evaluate）');
   L.push('-'.repeat(64));
   if (steady && steady.fps) {
-    L.push(`  帧数: ${steady.fps.frames} 帧 / ${steady.fps.elapsedMs.toFixed(1)} ms → ${steady.fps.fps.toFixed(2)} fps`);
+    L.push(`  帧数: ${steady.fps.frames} 帧 / ${steady.fps.elapsedMs.toFixed(1)} ms → ${steady.fps.fps.toFixed(2)} fps` +
+      (steady.fps.mode === 'render' ? `（实际渲染帧；同期 rAF 回调 ${steady.fps.rafCallbacks} 次）` : '（rAF 回调口径）'));
     L.push(
       `  页面可见性: ${steady.pageInfo ? steady.pageInfo.visibility : 'n/a'}；视口: ${
         steady.pageInfo ? steady.pageInfo.viewport.join('x') + ' CSS px @ DPR ' + steady.pageInfo.devicePixelRatio : 'n/a'
@@ -765,7 +776,7 @@ function formatReport(ctx) {
   L.push(`  dist 总大小:          ${appStats.bytes} 字节（${mib(appStats.bytes)} MiB）` + (distStats.files !== appStats.files ? `；dist 下共 ${distStats.files} 个文件 / ${distStats.bytes} 字节` : ''));
   L.push(`  dist\\秘境星仪 目录:   ${appStats.files} 个文件，${appStats.bytes} 字节（${mib(appStats.bytes)} MiB）`);
   L.push(`  宿主 exe:             ${exeStat.size} 字节（${mib(exeStat.size)} MiB）`);
-  L.push('  注: 基线核对——favicon 精简后应为 28 文件 2,370,558 字节，exe 387,072 字节。');
+  L.push('  注: 基线核对——加入 60fps 帧间隔节流后应为 28 文件 2,370,695 字节，exe 387,072 字节。');
   L.push('');
 
   // ---- 旧 Electron 对比 ----
@@ -831,7 +842,7 @@ function formatReport(ctx) {
     const errLines = hostLog.lines.filter((l) => /\[(WARN|ERROR)\]/.test(l));
     L.push(`  - 采样结束时 host.log 尾部 ${hostLog.lines.length} 行中 WARN/ERROR 共 ${errLines.length} 行。`);
   }
-  L.push('  - 注：这里的“空闲”指无用户操作、无鼠标/键盘输入且页面可见；动态壁纸的 Three.js rAF 渲染循环会持续出帧，');
+  L.push('  - 注：这里的“空闲”指无用户操作、无鼠标/键盘输入且页面可见；动态壁纸的 Three.js 渲染循环会持续渲染，');
   L.push('    因此 CPU 反映的是持续渲染开销，并非 0%；数值为整机当前负载下的相对值，其他后台进程可能带来小幅波动。');
   L.push('  - 注：内存为工作集/私有字节口径，WorkingSet 含共享内存；WebView2/Electron 均为多进程架构，进程间有共享页，');
   L.push('    进程树求和会高于实际物理内存增量，仅用于同口径对比。');
