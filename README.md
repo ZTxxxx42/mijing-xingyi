@@ -8,7 +8,9 @@
 
 - 路径：`release/秘境星仪-1.3.0-x64.msi`（129,190,262 字节，约 123 MB）
 - SHA256：`812e6b2d291c71ca56437990e8a2955bd19d5346e2652043379c04227dd3419f`
-- 效果截图：`release/console-preview.png`（控制台浮现）、`drag-before.png` / `drag-after.png`（拖拽旋转前后）、`wheel-in.png` / `wheel-out.png`（滚轮缩放）
+- 效果截图：`docs/screenshots/console-preview.png`（控制台浮现）、`drag-before.png` / `drag-after.png`（拖拽旋转前后）、`wheel-in.png` / `wheel-out.png`（滚轮缩放）
+
+![控制台浮现](docs/screenshots/console-preview.png)
 
 分享给好友时直接发送该 MSI 即可：
 
