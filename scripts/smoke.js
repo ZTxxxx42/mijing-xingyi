@@ -7,6 +7,8 @@
  *   - canvas 存在且尺寸与视口/DPI 匹配，WebGL 版本非空
  *   - #control-panel 控制台面板存在且含「控制台」文案
  *   - 运行时特效层就绪：__MJ_FX__ API 存在、#mj-fx-canvas 不拦截输入、页面 canvas 共 2 个
+ *   - 主题驱动星盘自定义光标：--mj-cursor / --mj-cursor-pointer 为 SVG 且随 setTheme 换色并恢复
+ *   - 原生宿主模式不全局隐藏系统鼠标（无 mj-custom-cursor 类，body/html 计算 cursor 不为 none）
  *   - 截图保存到 release/smoke-preview-native.png
  *   - 结束时仅结束本次启动的进程树，并确认无「秘境星仪」与本次 UDF 关联的 msedgewebview2 残留
  *
@@ -49,6 +51,8 @@ const REQUIRED_CHECKS = [
   'fxApiOk',
   'fxCanvasOk',
   'fxCanvasCountOk',
+  'fxCursorThemeOk',
+  'fxCursorHostNoHideOk',
   'faviconOk',
   'noExceptions',
   'noConsoleErrors',
@@ -377,6 +381,22 @@ const PAGE_STATE_EXPR = `(() => {
           && typeof window.__MJ_FX__.triggerExitShatter === 'function'),
         canvas: !!fxCanvasEl,
         canvasPointerEvents: fxCanvasEl ? getComputedStyle(fxCanvasEl).pointerEvents : null,
+        cursor: (() => {
+          try {
+            const root = document.documentElement;
+            const rs = getComputedStyle(root);
+            return {
+              varValue: (rs.getPropertyValue('--mj-cursor') || '').trim(),
+              varPointer: (rs.getPropertyValue('--mj-cursor-pointer') || '').trim(),
+              htmlHasCustomClass: root.classList.contains('mj-custom-cursor'),
+              htmlCursor: rs.cursor,
+              bodyCursor: document.body ? getComputedStyle(document.body).cursor : null,
+              envHost: !!(window.__XG_ENV__ && window.__XG_ENV__ !== null),
+            };
+          } catch (e) {
+            return { error: String(e && e.message || e) };
+          }
+        })(),
       },
       bodyBg: getComputedStyle(document.body).backgroundColor,
       visibility: document.visibilityState,
@@ -388,6 +408,205 @@ const PAGE_STATE_EXPR = `(() => {
     return JSON.stringify({ ready: false, errorText: String(e && e.stack || e) });
   }
 })()`;
+
+// 各主题 accent/secondary 色值（与 app/fx.js THEME_PALETTES 保持一致）
+const THEME_COLORS = {
+  obsidianGold: { accent: 'ffba42', secondary: 'ffe299' },
+  celestialSilver: { accent: '38e8ff', secondary: 'bae6fd' },
+  arcaneEmerald: { accent: '22f2a6', secondary: 'a7f3d0' },
+  voidAmethyst: { accent: 'd946ef', secondary: 'f0abfc' },
+};
+
+// 探测前读取当前光标 CSS 变量，用于主流程兜底恢复时识别初始主题
+const READ_CURSOR_VARS_EXPR = `(() => {
+  const cs = getComputedStyle(document.documentElement);
+  return JSON.stringify({
+    cursor: (cs.getPropertyValue('--mj-cursor') || '').trim(),
+    pointer: (cs.getPropertyValue('--mj-cursor-pointer') || '').trim(),
+  });
+})()`;
+
+// 主题切换探测：读取初始主题与光标变量 -> 切换到与初始不同的主题 -> 必须恢复初始主题。
+// 主题按钮无激活态 DOM 标识，故由初始光标颜色识别初始主题 key，再据此选择目标主题与恢复目标。
+// 恢复放在独立 try 中，任何一步失败都不会把主题留在被测切换态。
+const CURSOR_THEME_PROBE_EXPR = `(() => {
+  const THEME_COLORS = ${JSON.stringify(THEME_COLORS)};
+  const TARGET_ORDER = ['celestialSilver', 'arcaneEmerald', 'voidAmethyst', 'obsidianGold'];
+  const STYLE_VARS = ['--mj-accent', '--mj-accent-strong', '--mj-secondary', '--mj-glow',
+    '--mj-glow-soft', '--mj-icon-glow', '--mj-border', '--mj-cursor', '--mj-cursor-pointer'];
+  const out = {
+    initial: null,
+    initialThemeKey: null,
+    targetTheme: null,
+    switched: null,
+    restored: null,
+    restoredMatchesInitial: false,
+    restoreMode: null,
+    themeTouched: false,
+    restoreAttempted: false,
+    error: null,
+  };
+  const read = () => {
+    const cs = getComputedStyle(document.documentElement);
+    return {
+      cursor: (cs.getPropertyValue('--mj-cursor') || '').trim(),
+      pointer: (cs.getPropertyValue('--mj-cursor-pointer') || '').trim(),
+    };
+  };
+  const decodeCursor = (value) => {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    const trimmed = value.trim();
+    const m = /^url\\(\\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\\s*\\)/i.exec(trimmed);
+    let uri = m ? (m[1] || m[2] || m[3] || '') : trimmed;
+    if (/^data:image\\/svg\\+xml;base64,/i.test(uri)) {
+      try { uri = atob(uri.slice(uri.indexOf(',') + 1)); } catch (e) { /* 保留原值 */ }
+    }
+    let text = uri;
+    try { text = decodeURIComponent(uri); } catch (e) { text = uri.replace(/%23/gi, '#'); }
+    return text.toLowerCase();
+  };
+  const matchTheme = (key, cursorText, pointerText) => {
+    const c = THEME_COLORS[key];
+    return cursorText.includes(c.accent) && cursorText.includes(c.secondary)
+      && pointerText.includes(c.accent) && pointerText.includes(c.secondary);
+  };
+  const root = document.documentElement;
+  const fx = window.__MJ_FX__;
+  let initialInlineStyle = null;
+  try {
+    if (!fx || typeof fx.setTheme !== 'function') {
+      out.error = 'setTheme unavailable';
+    } else {
+      out.initial = read();
+      const initC = decodeCursor(out.initial.cursor);
+      const initP = decodeCursor(out.initial.pointer);
+      out.initialThemeKey = Object.keys(THEME_COLORS).find((key) => matchTheme(key, initC, initP)) || null;
+      const initialText = initC + '\\n' + initP;
+      out.targetTheme = TARGET_ORDER.find((key) =>
+        key !== out.initialThemeKey && !initialText.includes(THEME_COLORS[key].accent)
+      ) || (out.initialThemeKey === 'celestialSilver' ? 'arcaneEmerald' : 'celestialSilver');
+      // 初始主题无法识别时，兜底快照内联 CSS 变量以便原样恢复
+      if (!out.initialThemeKey) {
+        initialInlineStyle = {};
+        STYLE_VARS.forEach((name) => { initialInlineStyle[name] = root.style.getPropertyValue(name); });
+      }
+      out.themeTouched = true;
+      fx.setTheme(out.targetTheme);
+      out.switched = read();
+    }
+  } catch (e) {
+    out.error = String(e && e.message || e);
+  }
+  try {
+    if (out.themeTouched && fx && typeof fx.setTheme === 'function') {
+      out.restoreAttempted = true;
+      if (out.initialThemeKey) {
+        fx.setTheme(out.initialThemeKey);
+        out.restoreMode = 'themeKey';
+      } else if (initialInlineStyle) {
+        STYLE_VARS.forEach((name) => {
+          if (initialInlineStyle[name]) root.style.setProperty(name, initialInlineStyle[name]);
+          else root.style.removeProperty(name);
+        });
+        out.restoreMode = 'inlineStyle';
+      }
+      out.restored = read();
+      out.restoredMatchesInitial = !!(out.initial && out.restored
+        && out.restored.cursor === out.initial.cursor
+        && out.restored.pointer === out.initial.pointer);
+    }
+  } catch (e) {
+    out.error = (out.error ? out.error + '; ' : '') + 'restore: ' + String(e && e.message || e);
+  }
+  return JSON.stringify(out);
+})()`;
+
+// 宿主模式光标探测：onCursor 进入交互区域不得给 html 加 mj-custom-cursor 类，
+// 也不得把 body/html 计算 cursor 变为 none；结束后复位并等待准星淡出。
+const CURSOR_HOST_PROBE_EXPR = `(async () => {
+  const root = document.documentElement;
+  const snap = () => ({
+    hasCustomClass: root.classList.contains('mj-custom-cursor'),
+    bodyCursor: document.body ? getComputedStyle(document.body).cursor : null,
+    htmlCursor: getComputedStyle(root).cursor,
+  });
+  const out = {
+    envHost: !!(window.__XG_ENV__ && window.__XG_ENV__ !== null),
+    before: null,
+    afterInteractive: null,
+    afterWait: null,
+    resetCalled: false,
+    error: null,
+  };
+  const fx = window.__MJ_FX__;
+  try {
+    out.before = snap();
+    if (!fx || typeof fx.onCursor !== 'function') {
+      out.error = 'onCursor unavailable';
+    } else {
+      fx.onCursor(Math.round(innerWidth / 2), Math.round(innerHeight / 2), true, true);
+      out.afterInteractive = snap();
+    }
+  } catch (e) {
+    out.error = String(e && e.message || e);
+  }
+  try {
+    if (fx && typeof fx.onCursor === 'function') {
+      fx.onCursor(0, 0, false, false);
+      out.resetCalled = true;
+    }
+  } catch (e) {
+    out.error = (out.error ? out.error + '; ' : '') + 'reset: ' + String(e && e.message || e);
+  }
+  try {
+    await new Promise((r) => setTimeout(r, 500));
+    out.afterWait = snap();
+  } catch (e) {
+    out.error = (out.error ? out.error + '; ' : '') + 'wait: ' + String(e && e.message || e);
+  }
+  return JSON.stringify(out);
+})()`;
+
+/**
+ * 提取 url(...) 中的 SVG 数据 URI 并解码为小写文本，兼容 URL 编码（%23ffba42）、
+ * 原始十六进制（#ffba42）与 base64 data URI。
+ */
+function cursorDataText(value) {
+  if (typeof value !== 'string' || !value.trim()) return '';
+  const trimmed = value.trim();
+  const m = /^url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/i.exec(trimmed);
+  let uri = m ? (m[1] || m[2] || m[3] || '') : trimmed;
+  if (/^data:image\/svg\+xml;base64,/i.test(uri)) {
+    try {
+      uri = Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64').toString('utf8');
+    } catch {
+      /* 保留原始值再尝试 URI 解码 */
+    }
+  }
+  let text = uri;
+  try {
+    text = decodeURIComponent(uri);
+  } catch {
+    text = uri.replace(/%23/gi, '#');
+  }
+  return text.toLowerCase();
+}
+
+function isSvgCursorVar(value) {
+  return cursorDataText(value).includes('data:image/svg+xml');
+}
+
+// 由光标变量解码内容识别当前主题 key（需同时匹配该主题 accent 与 secondary）
+function identifyThemeKey(cursorValue, pointerValue) {
+  const cText = cursorDataText(cursorValue);
+  const pText = cursorDataText(pointerValue);
+  if (!cText.includes('data:image/svg+xml') || !pText.includes('data:image/svg+xml')) return null;
+  return Object.keys(THEME_COLORS).find((key) => {
+    const t = THEME_COLORS[key];
+    return cText.includes(t.accent) && cText.includes(t.secondary)
+      && pText.includes(t.accent) && pText.includes(t.secondary);
+  }) || null;
+}
 
 async function evalPage(cdp, expression, opts = {}) {
   const r = await cdp.send('Runtime.evaluate', {
@@ -431,6 +650,68 @@ function evaluateChecks(pageState, errors, favicon, screenshot) {
 
   const preload = pageState.preload || {};
   const fx = pageState.fx || {};
+  const cursorState = fx.cursor || {};
+  const cursorProbe = pageState.cursorProbe || {};
+
+  const themeProbe = cursorProbe.theme || null;
+  const themeProbeOk = (() => {
+    if (!themeProbe || themeProbe.error) return false;
+    if (themeProbe.restoreAttempted !== true) return false;
+    const init = themeProbe.initial || {};
+    const switched = themeProbe.switched || themeProbe.silver || {};
+    const restored = themeProbe.restored || {};
+    const initC = init.cursor;
+    const initP = init.pointer;
+    const switchedC = switched.cursor;
+    const switchedP = switched.pointer;
+    const restC = restored.cursor;
+    const restP = restored.pointer;
+    if (!initC || !initP || !switchedC || !switchedP || !restC || !restP) return false;
+    if (!isSvgCursorVar(initC) || !isSvgCursorVar(initP)) return false;
+    if (!isSvgCursorVar(switchedC) || !isSvgCursorVar(switchedP)) return false;
+    if (!isSvgCursorVar(restC) || !isSvgCursorVar(restP)) return false;
+    // 由初始变量识别初始主题（必须命中当前已知主题之一，且与探测记录一致）
+    const initialKey = identifyThemeKey(initC, initP);
+    if (!initialKey) return false;
+    if (themeProbe.initialThemeKey !== initialKey) return false;
+    // 目标主题必须存在且与初始主题不同
+    const targetKey = themeProbe.targetTheme;
+    if (!targetKey || targetKey === initialKey || !THEME_COLORS[targetKey]) return false;
+    if (switchedC === initC || switchedP === initP) return false;
+    // 切换后两个变量均随目标主题变色：解码含目标 accent 与 secondary，且不再含初始 accent
+    const target = THEME_COLORS[targetKey];
+    const initial = THEME_COLORS[initialKey];
+    const switchedTextC = cursorDataText(switchedC);
+    const switchedTextP = cursorDataText(switchedP);
+    if (!switchedTextC.includes(target.accent) || !switchedTextC.includes(target.secondary)) return false;
+    if (!switchedTextP.includes(target.accent) || !switchedTextP.includes(target.secondary)) return false;
+    if (switchedTextC.includes(initial.accent) || switchedTextP.includes(initial.accent)) return false;
+    // 恢复校验：显式布尔 + 与初始快照逐字符串相等
+    if (themeProbe.restoredMatchesInitial !== true) return false;
+    if (restC !== initC || restP !== initP) return false;
+    // 初始为 obsidianGold 时，初始/恢复值仍需含黑曜鎏金 ffba42
+    if (initialKey === 'obsidianGold'
+      && (!cursorDataText(initC).includes('ffba42') || !cursorDataText(initP).includes('ffba42')
+        || !cursorDataText(restC).includes('ffba42') || !cursorDataText(restP).includes('ffba42'))) return false;
+    return true;
+  })();
+  const fxCursorThemeOk =
+    isSvgCursorVar(cursorState.varValue) && isSvgCursorVar(cursorState.varPointer) && themeProbeOk;
+
+  const hostProbe = cursorProbe.host || null;
+  const fxCursorHostNoHideOk = (() => {
+    if (!hostProbe || hostProbe.error) return false;
+    if (hostProbe.envHost !== true || hostProbe.resetCalled !== true) return false;
+    const noHide = (s) =>
+      !!s &&
+      s.hasCustomClass === false &&
+      typeof s.bodyCursor === 'string' &&
+      s.bodyCursor.trim().toLowerCase() !== 'none' &&
+      typeof s.htmlCursor === 'string' &&
+      s.htmlCursor.trim().toLowerCase() !== 'none';
+    return noHide(hostProbe.before) && noHide(hostProbe.afterInteractive) && noHide(hostProbe.afterWait);
+  })();
+
   return {
     hrefOk: pageState.href === EXPECTED_HREF,
     titleOk: pageState.title === EXPECTED_TITLE,
@@ -444,6 +725,8 @@ function evaluateChecks(pageState, errors, favicon, screenshot) {
     fxApiOk: !!(fx.api === true),
     fxCanvasOk: !!(fx.canvas === true && fx.canvasPointerEvents === 'none'),
     fxCanvasCountOk: pageState.canvasCount === 2,
+    fxCursorThemeOk,
+    fxCursorHostNoHideOk,
     faviconOk,
     noExceptions: errors.exceptions.length === 0,
     noConsoleErrors: errors.consoleErrors.length === 0,
@@ -693,6 +976,50 @@ async function main() {
       errors.logErrors.push('screenshot failed: ' + truncate(String(e && e.message ? e.message : e), 300));
     }
     report.screenshot = screenshot;
+
+    // 光标探测：安排在截图完成之后，避免主题切换/测试光标进入冒烟截图。
+    // 宿主探测内部会在复位后等待 500ms 让准星 alpha 淡出，再进入 cleanup。
+    // 探测前先识别当前初始主题 key，供探测异常或未恢复时兜底切回初始主题。
+    let initialThemeKeyFallback = null;
+    try {
+      const rawVars = await evalPage(cdp, READ_CURSOR_VARS_EXPR);
+      const vars = JSON.parse(rawVars);
+      initialThemeKeyFallback = identifyThemeKey(vars.cursor, vars.pointer);
+    } catch {
+      /* 读取失败时兜底退回默认主题 */
+    }
+    const cursorProbe = { theme: null, host: null };
+    try {
+      const raw = await evalPage(cdp, CURSOR_THEME_PROBE_EXPR);
+      cursorProbe.theme = JSON.parse(raw);
+    } catch (e) {
+      cursorProbe.theme = { error: 'probe failed: ' + String(e && e.message ? e.message : e) };
+      errors.logErrors.push('光标主题探测失败: ' + truncate(String(e && e.message ? e.message : e), 300));
+    }
+    // 兜底恢复：探测异常或探测结果未恢复到初始快照时，切回初始主题，避免页面停留在被测切换态。
+    try {
+      const themeResult = cursorProbe.theme || {};
+      const restoredToInitial = !themeResult.error
+        && themeResult.restoreAttempted === true
+        && themeResult.restoredMatchesInitial === true;
+      if (!restoredToInitial) {
+        const restoreKey = themeResult.initialThemeKey || initialThemeKeyFallback || 'obsidianGold';
+        await evalPage(
+          cdp,
+          'window.__MJ_FX__ && window.__MJ_FX__.setTheme && window.__MJ_FX__.setTheme(' + JSON.stringify(restoreKey) + ')'
+        );
+      }
+    } catch {
+      /* 主题恢复兜底失败时记录到主题探测结果即可 */
+    }
+    try {
+      const raw = await evalPage(cdp, CURSOR_HOST_PROBE_EXPR);
+      cursorProbe.host = JSON.parse(raw);
+    } catch (e) {
+      cursorProbe.host = { error: 'probe failed: ' + String(e && e.message ? e.message : e) };
+      errors.logErrors.push('宿主光标探测失败: ' + truncate(String(e && e.message ? e.message : e), 300));
+    }
+    pageState.cursorProbe = cursorProbe;
 
     report.errors = errors;
     report.checks = evaluateChecks(pageState, errors, { network: net.favicon, fetch: faviconFetch }, screenshot);

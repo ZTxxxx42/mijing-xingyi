@@ -8,6 +8,9 @@
   --mj-glow-soft: rgba(255, 186, 66, 0.10);
   --mj-icon-glow: rgba(255, 200, 96, 0.20);
   --mj-border: rgba(255, 198, 92, 0.28);
+  /* 主题星盘光标默认值（黑曜鎏金，与 fx.js buildCursorSVG 生成的 SVG 一致；切换主题时由 JS 覆写） */
+  --mj-cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2732%27%20height%3D%2732%27%20viewBox%3D%270%200%2032%2032%27%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%2712.2%27%20fill%3D%27%2307070c%27%20fill-opacity%3D%270.72%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%2711.2%27%20fill%3D%27none%27%20stroke%3D%27%23ffba42%27%20stroke-width%3D%271.15%27%20stroke-opacity%3D%270.95%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%278.4%27%20fill%3D%27none%27%20stroke%3D%27%23ffe299%27%20stroke-width%3D%270.65%27%20stroke-opacity%3D%270.5%27%20stroke-dasharray%3D%271.6%202.4%27%2F%3E%3Cpath%20d%3D%27M21.37%2010.63%20L18.3%2016%20L21.37%2021.37%20L16%2018.3%20L10.63%2021.37%20L13.7%2016%20L10.63%2010.63%20L16%2013.7%20Z%27%20fill%3D%27%23ffe299%27%20fill-opacity%3D%270.8%27%2F%3E%3Cpath%20d%3D%27M16%205.9%20L17.84%2014.16%20L26.1%2016%20L17.84%2017.84%20L16%2026.1%20L14.16%2017.84%20L5.9%2016%20L14.16%2014.16%20Z%27%20fill%3D%27%23ffba42%27%20fill-opacity%3D%270.94%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%272.2%27%20fill%3D%27%230a0a10%27%20fill-opacity%3D%270.9%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%271.25%27%20fill%3D%27%23ffe299%27%2F%3E%3C%2Fsvg%3E") 16 16, auto;
+  --mj-cursor-pointer: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2732%27%20height%3D%2732%27%20viewBox%3D%270%200%2032%2032%27%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%2713%27%20fill%3D%27none%27%20stroke%3D%27%23ffba42%27%20stroke-width%3D%272%27%20stroke-opacity%3D%270.3%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%2712.4%27%20fill%3D%27%2307070c%27%20fill-opacity%3D%270.78%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%2711.3%27%20fill%3D%27none%27%20stroke%3D%27%23ffba42%27%20stroke-width%3D%271.5%27%20stroke-opacity%3D%270.98%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%278.6%27%20fill%3D%27none%27%20stroke%3D%27%23ffe299%27%20stroke-width%3D%270.8%27%20stroke-opacity%3D%270.7%27%20stroke-dasharray%3D%272%202%27%2F%3E%3Cpath%20d%3D%27M21.94%2010.06%20L18.5%2016%20L21.94%2021.94%20L16%2018.5%20L10.06%2021.94%20L13.5%2016%20L10.06%2010.06%20L16%2013.5%20Z%27%20fill%3D%27%23ffe299%27%20fill-opacity%3D%270.9%27%2F%3E%3Cpath%20d%3D%27M16%205.2%20L17.98%2014.02%20L26.8%2016%20L17.98%2017.98%20L16%2026.8%20L14.02%2017.98%20L5.2%2016%20L14.02%2014.02%20Z%27%20fill%3D%27%23ffba42%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%272.5%27%20fill%3D%27%230a0a10%27%20fill-opacity%3D%270.92%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%271.5%27%20fill%3D%27%23ffe299%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%270.6%27%20fill%3D%27%23ffffff%27%20fill-opacity%3D%270.95%27%2F%3E%3C%2Fsvg%3E") 16 16, pointer;
 }
 
 /* 启动加载层：精致星轨呼吸与排版层次 */
@@ -44,6 +47,7 @@
 body.mj-exiting #canvas-container {
   transition: opacity 0.28s ease-out;
   opacity: 0 !important;
+  pointer-events: none;
 }
 body.mj-exiting .xg-console,
 body.mj-exiting #toast,
@@ -51,6 +55,144 @@ body.mj-exiting #mj-onboard {
   transition: opacity 0.16s ease-out !important;
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+/* ---- 独立浏览器模式自定义星盘光标 ----
+   仅在 html.mj-custom-cursor 时生效（由 fx.js 在 !window.__XG_ENV__ 的指针移动时添加）。
+   原生宿主是桌面壁纸层（位于图标层之下、不接收真实鼠标事件），系统光标归桌面所有，
+   fx.js 在宿主模式下绝不添加此类，也不存在任何 cursor: none 全局隐藏系统鼠标的路径；
+   宿主模式下仅由画布在交互命中区内叠加星盘图形（纯视觉，系统箭头保持可见）。 */
+html.mj-custom-cursor,
+html.mj-custom-cursor body,
+html.mj-custom-cursor #canvas-container,
+html.mj-custom-cursor #toast,
+html.mj-custom-cursor #control-panel,
+html.mj-custom-cursor #mj-onboard {
+  cursor: none !important;
+}
+
+/* 启动加载层位于画布上方（z-index 50），遮挡期间星环画布不可见：
+   保留 CSS 星盘指针，加载层淡出后由画布动态星环接管 */
+html.mj-custom-cursor #loader,
+html.mj-custom-cursor.mj-cursor-idle #loader {
+  cursor: var(--mj-cursor) !important;
+}
+
+html.mj-custom-cursor button,
+html.mj-custom-cursor a,
+html.mj-custom-cursor [role="button"],
+html.mj-custom-cursor select,
+html.mj-custom-cursor input[type="range"],
+html.mj-custom-cursor input[type="button"],
+html.mj-custom-cursor input[type="submit"],
+html.mj-custom-cursor input[type="checkbox"],
+html.mj-custom-cursor input[type="radio"],
+html.mj-custom-cursor .theme-btn,
+html.mj-custom-cursor #btn-guide,
+html.mj-custom-cursor #btn-toggle-ui,
+html.mj-custom-cursor .mj-ob-skip,
+html.mj-custom-cursor .mj-ob-step-dot,
+html.mj-custom-cursor .mj-ob-btn-ghost,
+html.mj-custom-cursor .mj-ob-btn-primary {
+  cursor: var(--mj-cursor-pointer) !important;
+}
+
+/* 滑块拇指伪元素需按引擎分开成条：Chromium 不识别 ::-moz-range-thumb、
+   Firefox 不识别 ::-webkit-slider-thumb，混在同一选择器列表里会让整条规则被丢弃 */
+html.mj-custom-cursor input[type="range"]::-webkit-slider-thumb {
+  cursor: var(--mj-cursor-pointer) !important;
+}
+html.mj-custom-cursor input[type="range"]::-moz-range-thumb {
+  cursor: var(--mj-cursor-pointer) !important;
+}
+
+/* 空闲淡出态（html.mj-cursor-idle，由 fx.js 在画布 rAF 休眠前添加）：
+   改用 CSS 静态星盘指针，保证静止后系统指针仍可见；交互控件仍为可点击星盘 */
+html.mj-custom-cursor.mj-cursor-idle,
+html.mj-custom-cursor.mj-cursor-idle body,
+html.mj-custom-cursor.mj-cursor-idle #canvas-container,
+html.mj-custom-cursor.mj-cursor-idle #toast,
+html.mj-custom-cursor.mj-cursor-idle #control-panel,
+html.mj-custom-cursor.mj-cursor-idle #mj-onboard {
+  cursor: var(--mj-cursor) !important;
+}
+
+html.mj-custom-cursor.mj-cursor-idle button,
+html.mj-custom-cursor.mj-cursor-idle a,
+html.mj-custom-cursor.mj-cursor-idle [role="button"],
+html.mj-custom-cursor.mj-cursor-idle select,
+html.mj-custom-cursor.mj-cursor-idle input[type="range"],
+html.mj-custom-cursor.mj-cursor-idle input[type="button"],
+html.mj-custom-cursor.mj-cursor-idle input[type="submit"],
+html.mj-custom-cursor.mj-cursor-idle input[type="checkbox"],
+html.mj-custom-cursor.mj-cursor-idle input[type="radio"],
+html.mj-custom-cursor.mj-cursor-idle .theme-btn,
+html.mj-custom-cursor.mj-cursor-idle #btn-guide,
+html.mj-custom-cursor.mj-cursor-idle #btn-toggle-ui,
+html.mj-custom-cursor.mj-cursor-idle .mj-ob-skip,
+html.mj-custom-cursor.mj-cursor-idle .mj-ob-step-dot,
+html.mj-custom-cursor.mj-cursor-idle .mj-ob-btn-ghost,
+html.mj-custom-cursor.mj-cursor-idle .mj-ob-btn-primary {
+  cursor: var(--mj-cursor-pointer) !important;
+}
+
+html.mj-custom-cursor.mj-cursor-idle input[type="range"]::-webkit-slider-thumb {
+  cursor: var(--mj-cursor-pointer) !important;
+}
+html.mj-custom-cursor.mj-cursor-idle input[type="range"]::-moz-range-thumb {
+  cursor: var(--mj-cursor-pointer) !important;
+}
+
+/* 文本输入类保留系统文本光标（当前页面无输入框，预留规则避免误伤） */
+html.mj-custom-cursor input[type="text"],
+html.mj-custom-cursor input[type="search"],
+html.mj-custom-cursor input[type="email"],
+html.mj-custom-cursor input[type="password"],
+html.mj-custom-cursor input[type="number"],
+html.mj-custom-cursor textarea,
+html.mj-custom-cursor [contenteditable="true"] {
+  cursor: text !important;
+}
+
+/* 碎屏退出兜底：无论 mj-custom-cursor / mj-cursor-idle 类是否及时移除都恢复系统指针。
+   显式列出 ID 与交互控件，确保特异性压过上方 html.mj-custom-cursor(.mj-cursor-idle) 规则 */
+html.mj-custom-cursor body.mj-exiting,
+html.mj-custom-cursor body.mj-exiting *,
+body.mj-exiting,
+body.mj-exiting * {
+  cursor: auto !important;
+}
+
+html.mj-custom-cursor body.mj-exiting #canvas-container,
+html.mj-custom-cursor body.mj-exiting #loader,
+html.mj-custom-cursor body.mj-exiting #toast,
+html.mj-custom-cursor body.mj-exiting #control-panel,
+html.mj-custom-cursor body.mj-exiting #mj-onboard,
+html.mj-custom-cursor body.mj-exiting button,
+html.mj-custom-cursor body.mj-exiting a,
+html.mj-custom-cursor body.mj-exiting [role="button"],
+html.mj-custom-cursor body.mj-exiting select,
+html.mj-custom-cursor body.mj-exiting input[type="range"],
+html.mj-custom-cursor body.mj-exiting input[type="button"],
+html.mj-custom-cursor body.mj-exiting input[type="submit"],
+html.mj-custom-cursor body.mj-exiting input[type="checkbox"],
+html.mj-custom-cursor body.mj-exiting input[type="radio"],
+html.mj-custom-cursor body.mj-exiting .theme-btn,
+html.mj-custom-cursor body.mj-exiting #btn-guide,
+html.mj-custom-cursor body.mj-exiting #btn-toggle-ui,
+html.mj-custom-cursor body.mj-exiting .mj-ob-skip,
+html.mj-custom-cursor body.mj-exiting .mj-ob-step-dot,
+html.mj-custom-cursor body.mj-exiting .mj-ob-btn-ghost,
+html.mj-custom-cursor body.mj-exiting .mj-ob-btn-primary {
+  cursor: auto !important;
+}
+
+/* 退出态滑块拇指伪元素同样分引擎单独成条 */
+html.mj-custom-cursor body.mj-exiting input[type="range"]::-webkit-slider-thumb {
+  cursor: auto !important;
+}
+html.mj-custom-cursor body.mj-exiting input[type="range"]::-moz-range-thumb {
+  cursor: auto !important;
 }
 
 /* 控制台标题栏中的引导重播小按钮 */

@@ -14,6 +14,11 @@
 //   - 命中区之外按桌面空白处理（单击忽略，位移超过阈值才判定拖拽旋转）
 //   - 滚轮由全局钩子（WheelHook）入队，tick 中消费 handleWheel（仅当光标位于桌面层时转发）
 //
+// 系统指针说明：壁纸层窗口不拥有/不拦截系统鼠标指针，宿主不隐藏也不替换 Windows 系统鼠标指针
+// （无 ShowCursor / SetSystemCursor / SetCursor 等系统级指针操作）。cursor 消息中的 interactive
+// 仅表示光标位于页面交互命中区（panel.HitRects：控制台面板 / 圆形按钮 / 首次引导卡片），供页面在前端
+// 叠加主题星光标视觉；系统指针在窗口失焦 / 光标移出 / 退出时天然不受影响。
+//
 // 只在壁纸窗口 attached 期间运行；窗口销毁 / 退出 / reload 时由宿主调用 stop()/resetPanelState()。
 using System;
 using System.Collections.Generic;
@@ -90,6 +95,7 @@ namespace MijingXingyi
         private double lastFxX = -999;
         private double lastFxY = -999;
         private bool lastFxInside;
+        private bool lastFxInteractive;
         private bool hover;
         private bool? lastOverDesktop;
 
@@ -333,6 +339,7 @@ namespace MijingXingyi
             prevDown = WallpaperHost.IsLeftButtonDown();
             lastOverDesktop = null;
             lastFxInside = false;
+            lastFxInteractive = false;
             lastFxX = -999;
             lastFxY = -999;
             ResetPress();
@@ -359,6 +366,7 @@ namespace MijingXingyi
             hover = false;
             lastOverDesktop = null;
             lastFxInside = false;
+            lastFxInteractive = false;
             lastFxX = -999;
             lastFxY = -999;
             DiscardWheel();
@@ -370,6 +378,7 @@ namespace MijingXingyi
             panel = new PanelState();
             hover = false;
             lastFxInside = false;
+            lastFxInteractive = false;
             lastFxX = -999;
             lastFxY = -999;
             ResetPress();
@@ -461,15 +470,21 @@ namespace MijingXingyi
             DesktopHit hit = inside ? WallpaperHost.DesktopHitAt(cp.X, cp.Y) : null;
             lastOverDesktop = hit != null && hit.IsDesktop;
 
-            // ---- 运行时鼠标光轨 / 微准星位置同步（仅坐标变化 >=2px 或进出变化时发送）----
+            // ---- 运行时鼠标光轨 / 微准星位置同步（仅坐标变化 >=2px 或进出/交互区变化时发送）----
+            // 注意：宿主不隐藏/不替换 Windows 系统鼠标指针；interactive 仅表示光标位于页面交互命中区，
+            // 供页面在前端叠加主题星光标（壁纸层窗口本身无系统光标所有权，移出/失焦/退出天然不受影响）。
             bool fxInside = inside && (hit != null && hit.IsDesktop);
-            if (fxInside != lastFxInside || (fxInside && (Math.Abs(cssX - lastFxX) >= 2.0 || Math.Abs(cssY - lastFxY) >= 2.0)))
+            bool fxInteractive = fxInside && PointInRects(cssX, cssY, panel.HitRects);
+            if (fxInside != lastFxInside || fxInteractive != lastFxInteractive
+                || (fxInside && (Math.Abs(cssX - lastFxX) >= 2.0 || Math.Abs(cssY - lastFxY) >= 2.0)))
             {
                 lastFxInside = fxInside;
+                lastFxInteractive = fxInteractive;
                 lastFxX = cssX;
                 lastFxY = cssY;
                 PostFxMessage(core, "{\"type\":\"cursor\",\"x\":" + F(cssX) + ",\"y\":" + F(cssY)
-                    + ",\"inside\":" + (fxInside ? "true" : "false") + "}");
+                    + ",\"inside\":" + (fxInside ? "true" : "false")
+                    + ",\"interactive\":" + (fxInteractive ? "true" : "false") + "}");
             }
 
             // ---- 左键边沿检测与转发 ----

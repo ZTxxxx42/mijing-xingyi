@@ -4,9 +4,9 @@
 >
 > **v2.1.0 最终交付物**：`release/秘境星仪-2.1.0-x64.msi`（1,503,232 字节，约 1.43 MB，SHA256 `FEC8CBFD9132C728BB3900239F2FBDF4874E677F351C3A245E4F942C23040AD2`）；`release/秘境星仪-2.1.0-x64-安装.exe`（1,680,384 字节，约 1.60 MB，SHA256 `9213D74A3A02AC00968A1511D598A20E855F633137666F3E1F09B0C9793322D8`，带金色图标、760×476 自定义安装向导，内嵌同一份 MSI，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。`dist\秘境星仪\` 30 个文件共 2,424,507 字节（2.31 MB），宿主 exe 392,704 字节。ProductCode `{C7D7BAF1-29F3-469A-975C-A8D99646A5F8}`，UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`（`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`）。
 >
-> **构建顺序（v2.1.0）**：`scripts/build-native.ps1` → `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（19 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`）。
+> **构建顺序（v2.1.0）**：`scripts/build-native.ps1` → `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（21 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`）。
 >
-> **v2.1.0 新特性索引**：启动加载排版（「秘境星仪 / 正在唤醒神圣几何法阵...」）；`app/fx.css` + `app/fx.js`（鼠标拖尾 / 微准星、点击特效、`#mj-fx-canvas`、空闲休眠）；首次启动引导卡片 `#mj-onboard` 与 `?` 按钮 `#btn-guide` 重播；宿主 → 页面消息 `cursor` / `clickEffect` / `exitShatter` 与页面 → 宿主 `exitShatterDone`，宿主 `Exiting` 谓词与 3000 ms 兜底；preload `hitRects` 纳入引导卡片；安装引导程序自绘向导 UI 与真实退出码（0 / 3010 / 1641 / 1602）；版本 2.1.0 与新 ProductCode。
+> **v2.1.0 新特性索引**：启动加载排版（「秘境星仪 / 正在唤醒神圣几何法阵...」）；`app/fx.css` + `app/fx.js`（鼠标拖尾 / 微准星、点击特效、`#mj-fx-canvas`、空闲休眠）；主题星盘自定义光标（独立浏览器模式 `html.mj-custom-cursor` 自绘星盘光标，空闲约 3.6 s 交还 `html.mj-cursor-idle` CSS 静态星盘、指针不消失，`#loader` 始终显示 CSS 星盘；宿主模式保持系统指针可见、仅交互命中区叠加 30 px 星盘位图并在命中区内跳过空闲淡出）；首次启动引导卡片 `#mj-onboard` 与 `?` 按钮 `#btn-guide` 重播；宿主 → 页面消息 `cursor`（含 `interactive`）/ `clickEffect` / `exitShatter` 与页面 → 宿主 `exitShatterDone`，宿主 `Exiting` 谓词与 3000 ms 兜底；preload `hitRects` 纳入引导卡片；安装引导程序自绘向导 UI 与真实退出码（0 / 3010 / 1641 / 1602）；版本 2.1.0 与新 ProductCode。
 >
 > **v2.0.0 历史交付物（v2.0.0 历史）**：`release/秘境星仪-2.0.0-x64.msi`（1,490,944 字节）；`release/秘境星仪-2.0.0-x64-安装.exe`（1,644,032 字节，ProductCode `{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}`），已由 2.1.0 取代。
 >
@@ -208,25 +208,25 @@ release/秘境星仪-2.0.0-x64-安装.exe  EXE 安装引导程序，内嵌同一
 
 ### 2. 新增与变更文件
 
-- `app/fx.css`（6,714 字节）：启动加载排版（`#loader`、`.loader-title`、`.loader-sub`）、特效画布 `#mj-fx-canvas`（`z-index: 35`、`pointer-events: none`）、引导卡片 `#mj-onboard`（`z-index: 48`）、`?` 按钮 `#btn-guide` 与四套主题色变量。
-- `app/fx.js`（41,003 字节）：运行时鼠标 / 点击特效、碎屏退出动画、首次使用引导卡片、加载遮罩收起与浏览器预览快捷键；对外暴露 `window.__MJ_FX__`（`onCursor`、`onClick`、`triggerExitShatter`）。
+- `app/fx.css`（6,714 字节）：启动加载排版（`#loader`、`.loader-title`、`.loader-sub`）、特效画布 `#mj-fx-canvas`（`z-index: 35`、`pointer-events: none`）、引导卡片 `#mj-onboard`（`z-index: 48`）、`?` 按钮 `#btn-guide` 与四套主题色变量；`:root` 新增 `--mj-cursor` / `--mj-cursor-pointer`（黑曜鎏金默认 32×32 星盘 SVG data-URI，热点 16 16），`html.mj-custom-cursor` 下隐藏系统指针并切换为星盘光标（交互控件用指针态、文本输入保留 `cursor: text`）；`html.mj-cursor-idle` 下基础区域改用 CSS 静态主题星盘 `var(--mj-cursor)`（交互控件仍为 `var(--mj-cursor-pointer)`），`#loader`（`z-index: 50`，高于画布 35）不在 `cursor: none` 列表内、始终显示 `var(--mj-cursor)`；`body.mj-exiting #canvas-container` 额外 `pointer-events: none`，`body.mj-exiting` 兜底 `cursor: auto !important` 时显式列出各 ID、交互控件与滑块 thumb 伪元素以保证特异性。
+- `app/fx.js`（41,003 字节）：运行时鼠标 / 点击特效、主题星盘光标、碎屏退出动画、首次使用引导卡片、加载遮罩收起与浏览器预览快捷键；对外暴露 `window.__MJ_FX__`（`onCursor(x, y, inside, interactive)`、`onClick`、`setTheme`、`triggerExitShatter`、`showOnboarding`）；`buildCursorSVG(palette, isPointer)` 按主题生成星盘 SVG，`applyThemePalette` 实时写入两个光标 CSS 变量；内部含 `enableCustomCursor` / `disableCustomCursor` / `enableIdleCursor` / `restoreDynamicCursorIfReady` / `releaseCustomCursor` / `isPointerOutsideOrUnfocused`，负责独立浏览器模式下的 idle 交还与唤醒、视口外出窗释放，以及宿主交互命中区内跳过空闲淡出。
 - `app/index.html`（59,742 字节）：引入 `fx.css` / `fx.js`；加入加载排版 `#loader`（标题「秘境星仪」、副标题「正在唤醒神圣几何法阵...」）、`#mj-fx-canvas` 挂载点、`#mj-onboard` 容器与控制台 `?` 按钮 `#btn-guide`。
 - `native/HostContext.cs`：退出流程改为两阶段碎屏握手（`QuitApp` / `FinishQuit`、`exitShatterPending`、`exitFallbackTimer` 3000 ms、`Exiting` 谓词），并统一在各异步回调与定时器中以 `Exiting` 短路。
-- `native/InputForwarder.cs`：向页面投递 `cursor` 与 `clickEffect` 消息（见第 3 节）。
-- `native/web/preload.js`：转发宿主 `cursor` / `clickEffect` / `exitShatter` 消息给 `window.__MJ_FX__`；`hitRects` 纳入可见的引导卡片；监听 `#mj-onboard` 的 `class` 变化与 `transitionend` 重算 state；收到 `exitShatter` 而页面无特效模块时立即回 `exitShatterDone`。
+- `native/InputForwarder.cs`：向页面投递 `cursor`（含 `interactive`）与 `clickEffect` 消息（见第 3 节）；确认宿主窗口为桌面壁纸常驻层（`WS_CHILD + WS_EX_TOOLWINDOW + WS_EX_NOACTIVATE` 挂到 `Progman`/`WorkerW`，位于桌面图标层之下，不激活不抢焦点、不接收真实鼠标事件），代码中无 `ShowCursor` / `SetSystemCursor` / `SetCursor` / `WM_SETCURSOR` / `LoadCursor`，系统指针从未被全局隐藏。
+- `native/web/preload.js`：转发宿主 `cursor` / `clickEffect` / `exitShatter` 消息给 `window.__MJ_FX__`（`cursor` 转发为 `onCursor(m.x, m.y, !!m.inside, !!m.interactive)`，向后兼容旧 3 参数调用，`interactive` 缺省 `false`）；`hitRects` 纳入可见的引导卡片；监听 `#mj-onboard` 的 `class` 变化与 `transitionend` 重算 state；收到 `exitShatter` 而页面无特效模块时立即回 `exitShatterDone`。
 - `native/Program.cs`、`native/app.manifest`：版本升至 2.1.0 / 2.1.0.0。
 - `installer/Setup/Program.cs`、`installer/Setup/setup.manifest`：自绘安装向导 UI（见第 5 节）；版本 2.1.0.0，`asInvoker`，不声明 `dpiAware`。
 - `installer/Product.wxs`：Version 2.1.0、新 ProductCode。
 - `scripts/build-native.ps1`、`scripts/build-msi.ps1`、`scripts/build-setup.ps1`：版本号更新；`build-setup.ps1` 增加 `System.Drawing.dll` 引用（自绘界面需要）。
 - `scripts/verify-setup.js`：核验项扩充至 27 项（版本号从 `package.json` 读取；覆盖内嵌 MSI 与 release MSI 字节级一致、PE GUI 子系统、WinForms / Drawing 引用、清单 `asInvoker` 且无 `dpiAware`、`build-setup.ps1` 引用、`--help` 文案等），通过输出 `SETUP_VERIFY_OK`。
-- `scripts/smoke.js`：必需检查 19 项，新增 `fxApiOk`、`fxCanvasOk`、`fxCanvasCountOk`；通过输出 `SMOKE_OK`。
+- `scripts/smoke.js`：必需检查 21 项，新增 `fxApiOk`、`fxCanvasOk`、`fxCanvasCountOk`，以及本次更新加入的 `fxCursorThemeOk` 与 `fxCursorHostNoHideOk`：前者采用自适应主题探测——读取初始 `--mj-cursor` / `--mj-cursor-pointer` 并解码颜色识别初始主题 key，动态选择与初始不同的目标主题（如初始黑曜鎏金切到苍穹秘银、初始苍穹秘银切到秘境翡翠）切换并校验两变量色值变化，再恢复初始主题并严格比较恢复后的两个变量与初始值逐字节一致（`restoredMatchesInitial`），不再硬编码具体主题，主流程兜底同样恢复初始主题；后者在宿主模式调用 `onCursor(x, y, true, true)` 前后及复位后均无 `mj-custom-cursor` 类、`html` / `body` 计算 `cursor` 不为 `none`。两项探测位于截图之后，额外耗时约 0.5–0.7 s；通过输出 `SMOKE_OK`。
 - `scripts/perf.js`：保持不变（约 60 s，输出 `PERF_OK` 并写入 `release/perf-native.txt`）。
 
 ### 3. 宿主 ↔ 页面消息协议（v2.1.0 新增）
 
 宿主 → 页面（`PostWebMessageAsJson` / `PostFxMessage`，preload 转发）：
 
-- `{"type":"cursor","x":<CSS px>,"y":<CSS px>,"inside":true|false}`：仅当「是否位于桌面层」变化，或位于桌面层且坐标相对上次发送变化 ≥ 2 CSS px 时发送。`inside` 为 true 的条件：光标在主屏内且 `WallpaperHost.DesktopHitAt`（`WindowFromPoint` + `GetAncestor(GA_ROOT)` 根类为 `Progman` / `WorkerW`）判定为桌面层。preload 调 `window.__MJ_FX__.onCursor(x, y, inside)`。
+- `{"type":"cursor","x":<CSS px>,"y":<CSS px>,"inside":true|false,"interactive":true|false}`：仅当「是否位于桌面层」或 `interactive` 变化，或位于桌面层且坐标相对上次发送变化 ≥ 2 CSS px 时发送。`inside` 为 true 的条件：光标在主屏内且 `WallpaperHost.DesktopHitAt`（`WindowFromPoint` + `GetAncestor(GA_ROOT)` 根类为 `Progman` / `WorkerW`）判定为桌面层；`interactive` 为 true 的条件：光标位于桌面层且位于 `panel.HitRects` 内（控制台面板 / `#btn-toggle-ui` / 引导卡片），供页面在交互命中区叠加 30 px 主题星盘位图（纯视觉，系统箭头保持可见）；宿主交互命中区（`window.__XG_ENV__ && cursor.interactive`）内跳过 3.6 s 空闲淡出并刷新计时（保持 `targetAlpha = 1`），离开命中区后恢复空闲淡出与 rAF 休眠。preload 调 `window.__MJ_FX__.onCursor(x, y, !!inside, !!interactive)`（兼容旧 3 参数调用，`interactive` 缺省 `false`）。
 - `{"type":"clickEffect","x":<CSS px>,"y":<CSS px>}`：桌面层左键按下边沿时发送，位于面板 `hitRects` 判定之前——即每次落在桌面层的左键按下都会触发波纹 / 星火 / 晶屑，随后才按 `hitRects` 决定是否以 Panel 模式转发给页面按钮。preload 调 `window.__MJ_FX__.onClick(x, y)`。
 - `{"type":"exitShatter"}`：托盘「退出」且满足碎屏播放条件时发送（见下）。
 
@@ -252,6 +252,7 @@ preload 的 `hitRects` 变更：
 
 - 启动加载：`#loader` 全屏加载排版（「秘境星仪 / 正在唤醒神圣几何法阵...」）；宿主预热 WebView2 并等待就绪，页面完成后收起加载层。
 - 运行时特效（`fx.js`，覆盖画布 `#mj-fx-canvas`，`pointer-events: none`）：鼠标拖尾（`maxAge` 0.34 s 渐隐）、微准星、点击涟漪 / 星火 / 晶屑、控制台按钮高亮与 `?` 按钮提示；四套主题色。30 fps 节流（`RUNTIME_FRAME_MS = 31`），画布 DPR 上限 `FX_DPR_MAX = 1.5`；光标空闲约 3.6 s（`lastMoveAt > 3600`）后准星与拖尾渐隐，所有效果收敛后停止 `requestAnimationFrame` 休眠，有新输入再唤醒。浏览器预览时直接监听 `pointermove` / `pointerdown`。
+- 主题星盘光标：`buildCursorSVG(palette, isPointer)` 按主题 accent / secondary 生成 32×32 星盘 SVG（普通态与可点击态，热点 16 16），`applyThemePalette` 实时写入 `--mj-cursor` / `--mj-cursor-pointer`。仅独立浏览器模式（`!window.__XG_ENV__`）：`enableCustomCursor()` 检测到 `body.mj-exiting` 时直接返回，否则在 `pointermove` / `pointerdown` 时添加 `html.mj-custom-cursor`，隐藏系统指针并替换为星盘光标（按钮 / 链接 / 滑块 / 主题按钮 / `#btn-guide` / `#btn-toggle-ui` / 引导卡片控件为星盘指针态，文本输入保留 `cursor: text`）。空闲交还：指针静止约 3.6 s 且画布星环即将淡出、rAF 休眠前，`enableIdleCursor()` 给 `html` 添加 `mj-cursor-idle`，基础区域改由 CSS 静态主题星盘 `var(--mj-cursor)` 接管（交互控件仍用 `var(--mj-cursor-pointer)`），静止时指针不消失；再次移动 / 按下时 `onCursorInput` 先将画布星环 alpha 抬至 ≥0.85 并置 `targetAlpha = 1`，待星环重新可见后由下一帧 `restoreDynamicCursorIfReady()`（条件：不再有 `mj-custom-cursor`，或 `inside && targetAlpha > 0 && alpha >= 0.6`）移除 `mj-cursor-idle`，与 CSS 星盘短暂交叠、不出现无指针空窗。`#loader`（`z-index: 50`，高于画布 35）不在 `cursor: none` 列表内，始终显示 `var(--mj-cursor)`，加载层淡出后由画布星环接管。退出与释放：`body.mj-exiting` 下 `body.mj-exiting #canvas-container` 额外 `pointer-events: none`，兜底 CSS 显式覆盖各 ID、交互控件与滑块 thumb 伪元素并恢复 `cursor: auto !important`；`releaseCustomCursor()`（内部调用 `disableCustomCursor()`）移除 `mj-custom-cursor` 与 `mj-cursor-idle`、清空 pressed / inside / interactive、淡出画布准星并唤醒循环，触发时机包括 `pointerleave` / `mouseleave` / `documentElement mouseleave` / `visibilitychange(hidden)` / `pagehide` / `beforeunload` / 窗口 `blur` / 碎屏退出，以及独立模式 `pointerup` / `pointercancel` 时由 `isPointerOutsideOrUnfocused(e)` 判定指针在视口外或 `!document.hasFocus()`。宿主模式绝不添加 `mj-custom-cursor` / `mj-cursor-idle`、绝不使用 `cursor: none`，仅在 `cursor` 消息 `interactive: true` 时于 `#mj-fx-canvas` 交互命中区叠加 30 px 主题星盘位图（纯视觉，系统箭头保持可见）；宿主 `interactive` 期间跳过 3.6 s 空闲淡出（刷新 `lastMoveAt`、保持 `targetAlpha = 1`），星盘叠加常驻，离开命中区后恢复原空闲淡出与 rAF 休眠；`spawnClickEffect` 刷新 `cursor.lastMoveAt` 并在非退出态且 `cursor.inside` 时恢复 `targetAlpha = 1`，原地点击也能唤回星盘；宿主其他区域休眠逻辑不变。
 - 首次引导卡片 `#mj-onboard`：三步（旋转 / 缩放、控制台、托盘与退出）；启动后延迟 1.1 s 显示；支持「上一步 / 下一步 / 跳过」「开始探索」、点击遮罩与 `Esc` 关闭；已读记录在 `localStorage` 键 `mj_onboard_done_v2`；控制台 `?` 按钮 `#btn-guide` 点击后从第 1 步重播。
 - 碎屏退出动画：`T_TOTAL = 1.66 s`（碎片坠落淡出结束）；仅 `isHostExit` 时在结束回调中向宿主发送 `exitShatterDone`。
 - 浏览器预览：仅在独立浏览器（无 `window.__XG_ENV__`）下启用直接鼠标监听与 `Ctrl+Shift+E` 碎屏预览快捷键；在宿主 WebView2 中由宿主消息驱动。
@@ -274,7 +275,7 @@ preload 的 `hitRects` 变更：
 2. `scripts/build-msi.ps1` → `release\秘境星仪-2.1.0-x64.msi`（1,503,232 字节）。
 3. `scripts/build-setup.ps1` → `release\秘境星仪-2.1.0-x64-安装.exe`（1,680,384 字节）。
 4. `node scripts/verify-setup.js` → 27 项检查全部通过，输出 `SETUP_VERIFY_OK`。
-5. `node scripts/smoke.js` → 19 项必需检查通过（含 `fxApiOk`、`fxCanvasOk`、`fxCanvasCountOk`），输出 `SMOKE_OK`。
+5. `node scripts/smoke.js` → 21 项必需检查通过（含 `fxApiOk`、`fxCanvasOk`、`fxCanvasCountOk`、`fxCursorThemeOk`、`fxCursorHostNoHideOk`），输出 `SMOKE_OK`。
 6. `node scripts/perf.js` → 约 60 s，输出 `PERF_OK`，结果写入 `release/perf-native.txt`。
 7. 静默安装 / 卸载实测：`秘境星仪-2.1.0-x64-安装.exe /quiet /norestart` 退出码 0；`msiexec /x {C7D7BAF1-29F3-469A-975C-A8D99646A5F8} /qn` 退出码 0。
 8. 未自动化覆盖：自定义向导 UI 的点击流程仅做过启动冒烟，未做自动点击回归；静默安装与卸载路径已实测。

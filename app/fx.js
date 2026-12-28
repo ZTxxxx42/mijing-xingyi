@@ -78,6 +78,12 @@
       root.style.setProperty('--mj-glow-soft', palette.glowSoft);
       root.style.setProperty('--mj-icon-glow', palette.iconGlow);
       root.style.setProperty('--mj-border', palette.border);
+      root.style.setProperty('--mj-cursor', buildCursorCss(palette, false));
+      root.style.setProperty('--mj-cursor-pointer', buildCursorCss(palette, true));
+    }
+    // 宿主模式：同步重建交互区叠加用星盘位图（独立浏览器模式由 CSS 自定义指针承担）
+    if (window.__XG_ENV__) {
+      loadHostCursorImage(buildCursorSVG(palette, true));
     }
     // 循环休眠时清掉旧主题残留像素；仍在播放时唤醒重绘
     if (hasActiveFx()) {
@@ -85,6 +91,74 @@
     } else if (ctx && vw > 0 && vh > 0) {
       ctx.clearRect(0, 0, vw, vh);
     }
+  }
+
+  // ---- 主题星盘光标 SVG（32x32，热点居中 16,16）----
+  // 统一供 CSS 自定义光标（独立浏览器模式）与宿主交互区叠加位图复用
+  function buildCursorSVG(pal, isPointer) {
+    var accent = pal.accent;
+    var secondary = pal.secondary;
+    var svg = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>";
+    if (isPointer) {
+      // 可点击态：外圈辉光 + 更大星芒，用于按钮 / 滑块等交互控件
+      svg += "<circle cx='16' cy='16' r='13' fill='none' stroke='" + accent + "' stroke-width='2' stroke-opacity='0.3'/>";
+      svg += "<circle cx='16' cy='16' r='12.4' fill='#07070c' fill-opacity='0.78'/>";
+      svg += "<circle cx='16' cy='16' r='11.3' fill='none' stroke='" + accent + "' stroke-width='1.5' stroke-opacity='0.98'/>";
+      svg += "<circle cx='16' cy='16' r='8.6' fill='none' stroke='" + secondary + "' stroke-width='0.8' stroke-opacity='0.7' stroke-dasharray='2 2'/>";
+      svg += "<path d='M21.94 10.06 L18.5 16 L21.94 21.94 L16 18.5 L10.06 21.94 L13.5 16 L10.06 10.06 L16 13.5 Z' fill='" + secondary + "' fill-opacity='0.9'/>";
+      svg += "<path d='M16 5.2 L17.98 14.02 L26.8 16 L17.98 17.98 L16 26.8 L14.02 17.98 L5.2 16 L14.02 14.02 Z' fill='" + accent + "'/>";
+      svg += "<circle cx='16' cy='16' r='2.5' fill='#0a0a10' fill-opacity='0.92'/>";
+      svg += "<circle cx='16' cy='16' r='1.5' fill='" + secondary + "'/>";
+      svg += "<circle cx='16' cy='16' r='0.6' fill='#ffffff' fill-opacity='0.95'/>";
+    } else {
+      // 普通态：深色半透明底盘 + 主题描边圆环 + 双色八芒罗盘星，明暗壁纸上均清晰
+      svg += "<circle cx='16' cy='16' r='12.2' fill='#07070c' fill-opacity='0.72'/>";
+      svg += "<circle cx='16' cy='16' r='11.2' fill='none' stroke='" + accent + "' stroke-width='1.15' stroke-opacity='0.95'/>";
+      svg += "<circle cx='16' cy='16' r='8.4' fill='none' stroke='" + secondary + "' stroke-width='0.65' stroke-opacity='0.5' stroke-dasharray='1.6 2.4'/>";
+      svg += "<path d='M21.37 10.63 L18.3 16 L21.37 21.37 L16 18.3 L10.63 21.37 L13.7 16 L10.63 10.63 L16 13.7 Z' fill='" + secondary + "' fill-opacity='0.8'/>";
+      svg += "<path d='M16 5.9 L17.84 14.16 L26.1 16 L17.84 17.84 L16 26.1 L14.16 17.84 L5.9 16 L14.16 14.16 Z' fill='" + accent + "' fill-opacity='0.94'/>";
+      svg += "<circle cx='16' cy='16' r='2.2' fill='#0a0a10' fill-opacity='0.9'/>";
+      svg += "<circle cx='16' cy='16' r='1.25' fill='" + secondary + "'/>";
+    }
+    svg += '</svg>';
+    return svg;
+  }
+
+  function svgToDataUri(svg) {
+    return 'data:image/svg+xml,' + encodeURIComponent(svg).replace(/'/g, '%27');
+  }
+
+  function buildCursorCss(pal, isPointer) {
+    var svg = buildCursorSVG(pal, isPointer);
+    return 'url("' + svgToDataUri(svg) + '") 16 16, ' + (isPointer ? 'pointer' : 'auto');
+  }
+
+  // ---- 宿主模式交互区星盘光标位图 ----
+  // 壁纸层不拥有系统光标所有权，宿主模式绝不隐藏系统箭头，仅在交互命中区内叠加星盘图形
+  var hostCursorImg = null;
+  var hostCursorReady = false;
+  var hostCursorToken = 0;
+  var HOST_CURSOR_DRAW_SIZE = 30;
+
+  function loadHostCursorImage(svgSource) {
+    hostCursorToken++;
+    var token = hostCursorToken;
+    hostCursorReady = false;
+    hostCursorImg = null;
+    if (typeof Image !== 'function') return;
+    var img = new Image();
+    img.onload = function () {
+      if (token !== hostCursorToken) return;
+      hostCursorImg = img;
+      hostCursorReady = true;
+      if (hasActiveFx()) wakeLoop();
+    };
+    img.onerror = function () {
+      if (token !== hostCursorToken) return;
+      hostCursorImg = null;
+      hostCursorReady = false;
+    };
+    img.src = svgToDataUri(svgSource);
   }
 
   function rgba(rgbArr, alpha) {
@@ -135,6 +209,7 @@
     alpha: 0,
     targetAlpha: 0,
     inside: false,
+    interactive: false,
     pressed: false,
     ringRadius: 12,
     angle: 0,
@@ -177,17 +252,23 @@
     return false;
   }
 
-  function onCursorInput(x, y, inside) {
+  function onCursorInput(x, y, inside, interactive) {
     if (shatter && shatter.active) return;
+    if (isExiting()) return;
     if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return;
 
     var wasInside = cursor.inside;
-    cursor.inside = !!inside;
-    cursor.targetAlpha = cursor.inside ? 1 : 0;
+    var nowInside = !!inside;
+    // interactive 仅在第 4 参数传入且光标位于桌面层时有效；旧 3 参数调用按 false 处理
+    var nextInteractive = nowInside && !!interactive;
+    cursor.inside = nowInside;
+    cursor.interactive = nextInteractive;
+    cursor.targetAlpha = nowInside ? 1 : 0;
     cursor.lastMoveAt = performance.now();
 
-    if (!cursor.inside) {
+    if (!nowInside) {
       cursor.pressed = false;
+      cursor.interactive = false;
       wakeLoop();
       return;
     }
@@ -206,6 +287,14 @@
       cursor.ry = y;
       cursor.lastEmitX = x;
       cursor.lastEmitY = y;
+    }
+
+    // 独立模式 idle 唤醒：先把画布星环 alpha 抬到可见阈值，与 CSS 星盘短暂交叠；
+    // idle 类延后到下一帧绘制后由 restoreDynamicCursorIfReady() 移除，避免出现指针空窗
+    var rootEl = document.documentElement;
+    if (!window.__XG_ENV__ && rootEl && rootEl.classList && rootEl.classList.contains('mj-cursor-idle')) {
+      if (cursor.alpha < 0.85) cursor.alpha = 0.85;
+      cursor.targetAlpha = 1;
     }
 
     var dx = x - cursor.x;
@@ -239,7 +328,72 @@
       });
     }
 
+    // 立即唤醒绘制循环：即使指针静止（宿主 interactive 变化但坐标不变时也会调用），
+    // 交互区星盘叠加的淡入/淡出与交互态切换也能及时呈现
     wakeLoop();
+  }
+
+  function isExiting() {
+    return !!(document.body && document.body.classList && document.body.classList.contains('mj-exiting'));
+  }
+
+  // ---- 独立浏览器模式自定义星盘光标显隐控制 ----
+  function enableCustomCursor() {
+    // 壁纸层挂在桌面图标层之下、不接收真实鼠标事件，系统光标归桌面所有：宿主模式绝不隐藏系统指针
+    if (window.__XG_ENV__) return;
+    // 碎屏退出期间保持系统指针，不再启用自定义光标
+    if (isExiting()) return;
+    var root = document.documentElement;
+    if (root && root.classList) root.classList.add('mj-custom-cursor');
+  }
+
+  function disableCustomCursor() {
+    var root = document.documentElement;
+    if (root && root.classList) {
+      root.classList.remove('mj-custom-cursor');
+      root.classList.remove('mj-cursor-idle');
+    }
+  }
+
+  // 空闲淡出时由 CSS 静态星盘指针接管（画布 rAF 可安全休眠，指针不会消失）
+  function enableIdleCursor() {
+    if (window.__XG_ENV__) return;
+    if (isExiting()) return;
+    var root = document.documentElement;
+    if (!root || !root.classList) return;
+    if (!root.classList.contains('mj-custom-cursor')) return;
+    root.classList.add('mj-cursor-idle');
+  }
+
+  // 画布星环重新达到可见阈值后撤下 idle 类，恢复动态星环接管指针
+  function restoreDynamicCursorIfReady() {
+    if (window.__XG_ENV__) return;
+    var root = document.documentElement;
+    if (!root || !root.classList || !root.classList.contains('mj-cursor-idle')) return;
+    if (!root.classList.contains('mj-custom-cursor') || (cursor.inside && cursor.targetAlpha > 0 && cursor.alpha >= 0.6)) {
+      root.classList.remove('mj-cursor-idle');
+    }
+  }
+
+  // 窗口失焦 / 指针离开 / 页面隐藏 / 卸载 / 碎屏退出：立即恢复系统指针并淡出画布准星
+  function releaseCustomCursor() {
+    disableCustomCursor();
+    cursor.pressed = false;
+    cursor.inside = false;
+    cursor.interactive = false;
+    cursor.targetAlpha = 0;
+    wakeLoop();
+  }
+
+  // 拖拽到窗口外松手时 pointer capture 可能抑制 leave 事件，用于补发恢复系统指针
+  function isPointerOutsideOrUnfocused(e) {
+    if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+      if (e.clientX < 0 || e.clientY < 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight) {
+        return true;
+      }
+    }
+    if (typeof document.hasFocus === 'function' && !document.hasFocus()) return true;
+    return false;
   }
 
   function spawnClickEffect(x, y) {
@@ -254,6 +408,12 @@
     lastClickStamp = now;
     lastClickX = x;
     lastClickY = y;
+
+    // 点击同样视为活跃操作：刷新空闲计时，并（非退出态）恢复星环可见
+    if (cursor.inside) {
+      cursor.lastMoveAt = now;
+      if (!isExiting()) cursor.targetAlpha = 1;
+    }
 
     var sparks = [];
     var sparkCount = 16;
@@ -310,7 +470,14 @@
     var now = performance.now();
     // 长时间无移动时让光环淡出至 0：alpha 收敛后 hasActiveFx() 变 false，rAF 循环自动休眠
     if (cursor.inside && now - cursor.lastMoveAt > 3600 && !cursor.pressed) {
-      cursor.targetAlpha = 0;
+      if (window.__XG_ENV__ && cursor.interactive) {
+        // 宿主交互区：保持星盘叠加可见，不进入空闲淡出；离开交互区后恢复原有休眠逻辑
+        cursor.lastMoveAt = now;
+        cursor.targetAlpha = 1;
+      } else {
+        cursor.targetAlpha = 0;
+        enableIdleCursor();
+      }
     }
 
     var alphaEase = 1 - Math.exp(-dt * 11);
@@ -426,6 +593,18 @@
       ctx.restore();
     }
 
+    // 3b) 宿主模式交互区星盘光标叠加（纯视觉叠加：系统箭头保持不变，不隐藏任何系统指针）
+    // 独立保存/还原画布状态，避免受星环旋转影响；位置跟随平滑后的光标坐标，受 alpha 淡入淡出控制
+    if (cursor.alpha > 0.02 && window.__XG_ENV__ && cursor.interactive && hostCursorReady && hostCursorImg) {
+      var hcSize = HOST_CURSOR_DRAW_SIZE;
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = cursor.alpha;
+      ctx.translate(cursor.rx, cursor.ry);
+      ctx.drawImage(hostCursorImg, -hcSize / 2, -hcSize / 2, hcSize, hcSize);
+      ctx.restore();
+    }
+
     // 4) 更新并绘制分层点击特效
     for (var c = clicks.length - 1; c >= 0; c--) {
       var fx = clicks[c];
@@ -536,6 +715,9 @@
 
       ctx.restore();
     }
+
+    // 独立模式：星环重新可见后撤下 CSS 静态星盘指针，由画布动态星环接管
+    restoreDynamicCursorIfReady();
   }
 
   // ---- 退出程序：玻璃碎裂与坠落动画 ----
@@ -881,6 +1063,10 @@
   function triggerExitShatter(options) {
     var opts = options || {};
     var isHostExit = !!opts.isHostExit;
+    // 碎屏退出时无论哪种环境都立即恢复系统指针并清理交互区叠加状态
+    disableCustomCursor();
+    cursor.interactive = false;
+    cursor.pressed = false;
     if (shatter && shatter.active) {
       // 预览进行中收到宿主退出：升级为宿主退出，动画结束立即回发 exitShatterDone，避免宿主等兜底超时
       if (isHostExit && !shatter.isHostExit) {
@@ -1093,6 +1279,8 @@
   // ---- 初始化与事件绑定 ----
   function init() {
     ensureCanvas();
+    // 写入默认主题的 CSS 变量与星盘光标（含宿主交互区星盘位图预加载），不依赖外部先调用 setTheme
+    applyThemePalette(currentThemeKey);
     window.addEventListener('resize', resizeCanvas);
 
     // 绑定主题切换联动
@@ -1115,29 +1303,44 @@
     // 且宿主的 CDP 合成事件会再次触发 pointerdown，必须避免与宿主消息重复触发点击特效
     if (!window.__XG_ENV__) {
       window.addEventListener('pointermove', function (e) {
+        // 独立浏览器模式：指针进入并移动时启用自定义星盘光标（宿主模式永不启用）
+        enableCustomCursor();
         onCursorInput(e.clientX, e.clientY, true);
       }, { passive: true });
-      document.addEventListener('pointerleave', function () {
-        cursor.inside = false;
-        cursor.pressed = false;
-        cursor.targetAlpha = 0;
-        wakeLoop();
-      }, { passive: true });
+      document.addEventListener('pointerleave', releaseCustomCursor, { passive: true });
+      document.addEventListener('mouseleave', releaseCustomCursor, { passive: true });
+      document.documentElement.addEventListener('mouseleave', releaseCustomCursor, { passive: true });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden || document.visibilityState === 'hidden') {
+          releaseCustomCursor();
+        }
+      });
+      window.addEventListener('pagehide', releaseCustomCursor);
+      window.addEventListener('beforeunload', releaseCustomCursor);
       window.addEventListener('pointerdown', function (e) {
+        if (isExiting()) return;
+        enableCustomCursor();
         cursor.pressed = true;
         onCursorInput(e.clientX, e.clientY, true);
         spawnClickEffect(e.clientX, e.clientY);
       }, { passive: true });
-      window.addEventListener('pointerup', function () {
+      window.addEventListener('pointerup', function (e) {
         cursor.pressed = false;
+        // 拖拽到窗口外松手时 pointer capture 可能抑制 leave 事件，主动恢复系统指针
+        if (isPointerOutsideOrUnfocused(e)) releaseCustomCursor();
       }, { passive: true });
-      window.addEventListener('pointercancel', function () {
+      window.addEventListener('pointercancel', function (e) {
         cursor.pressed = false;
+        if (isPointerOutsideOrUnfocused(e)) releaseCustomCursor();
       }, { passive: true });
     }
-    // 窗口失焦时重置按下状态，避免 pointerup 丢失导致星环永久加速/循环无法静置休眠
+    // 窗口失焦时重置按下状态，避免 pointerup 丢失导致星环永久加速/循环无法静置休眠；
+    // 独立浏览器模式同时移除自定义光标类，恢复系统指针
     window.addEventListener('blur', function () {
       cursor.pressed = false;
+      if (!window.__XG_ENV__) {
+        releaseCustomCursor();
+      }
     }, { passive: true });
 
     // 独立浏览器预览退出碎屏动画快捷键：Ctrl+Shift+E

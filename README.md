@@ -2,7 +2,7 @@
 
 将 Gemini Canvas 产物「星轨 · 秘境星仪 3D 动态壁纸」（Three.js 单页应用）离线化，并封装为 Windows x64 原生桌面应用与 MSI 安装包。启动后以**桌面壁纸模式**运行：铺满主屏、位于桌面图标下方、不占任务栏、不进 Alt-Tab，类似 Wallpaper Engine。
 
-v2.0.0 起，应用已从 Electron 全面重构为**极小的 C# 原生宿主（.NET Framework 4.8）+ 系统 WebView2 运行时**。当前 **v2.1.0** 的 MSI 安装包约 1.43 MB（另有内嵌同一 MSI、带金色应用图标与黑金星轨自定义安装向导的 EXE 安装引导程序约 1.60 MB），不再随包分发整套 Chromium/Node.js，也不需要 Node.js 或 Visual Studio 才能构建。v2.1.0 新增首次使用引导卡片、主题色鼠标光轨 / 微准星与点击特效、碎屏退出动画，以及自绘安装向导。
+v2.0.0 起，应用已从 Electron 全面重构为**极小的 C# 原生宿主（.NET Framework 4.8）+ 系统 WebView2 运行时**。当前 **v2.1.0** 的 MSI 安装包约 1.43 MB（另有内嵌同一 MSI、带金色应用图标与黑金星轨自定义安装向导的 EXE 安装引导程序约 1.60 MB），不再随包分发整套 Chromium/Node.js，也不需要 Node.js 或 Visual Studio 才能构建。v2.1.0 新增首次使用引导卡片、主题色鼠标光轨 / 微准星与点击特效、主题星盘自定义光标、碎屏退出动画，以及自绘安装向导。
 
 - 仓库：<https://github.com/ZTxxxx42/mijing-xingyi>
 - 发布页：<https://github.com/ZTxxxx42/mijing-xingyi/releases>
@@ -25,7 +25,7 @@ v2.0.0 起，应用已从 Electron 全面重构为**极小的 C# 原生宿主（
   - 桌面空白处滚动滚轮：向上放大、向下缩小；
   - 屏幕右下角「秘境星仪控制台」：启动后显示约 4 秒自动淡出，鼠标移到右下角缓慢浮现，移开约 1.8 秒淡出；面板提供 4 套主题、圆环数量、旋转速度、辉光强度、星云与星尘浓度、神秘能量强度，以及暂停 / 复位 / 全屏 / 导出；标题栏 `?` 按钮可随时重播新手引导。
 - **首次启动引导卡片**：首次启动约 1.1 秒后底部浮现 3 步引导（拖动旋转 · 探索星仪 / 滚轮缩放 · 四境流光 / 控制台与系统托盘），支持上一步 / 下一步 / 跳过，`Esc` 或点击关闭；已读状态记录在 `localStorage` 键 `mj_onboard_done_v2`；配色随当前主题（金 / 银青 / 翠 / 紫）变化；在宿主的壁纸层中卡片按钮同样可点击。
-- **运行时视觉特效**：主题色自适应鼠标星尘光轨、旋转星盘微准星与点击波纹 / 符文环 / 星火 / 晶屑；仅作用于桌面层，使用独立全屏画布 `#mj-fx-canvas`（`pointer-events: none`，不拦截任何输入）。运行时约 30 fps 节流、DPR 上限 1.5；光标停止移动后光轨约 1 秒内散尽，静置约 3.6 秒后微准星淡出，特效 rAF 循环自动休眠，空闲零额外绘制开销。
+- **运行时视觉特效**：主题色自适应鼠标星尘光轨、旋转星盘微准星与点击波纹 / 符文环 / 星火 / 晶屑；仅作用于桌面层，使用独立全屏画布 `#mj-fx-canvas`（`pointer-events: none`，不拦截任何输入）。运行时约 30 fps 节流、DPR 上限 1.5；光标停止移动后光轨约 1 秒内散尽，静置约 3.6 秒后微准星淡出，特效 rAF 循环自动休眠，空闲零额外绘制开销。光标行为因运行环境而异：独立浏览器预览时启用随主题换色的自绘星盘光标（可交互元素显示星盘指针态，文本输入保留系统文本光标）；指针静止约 3.6 秒时先切回 CSS 静态主题星盘（`html.mj-cursor-idle`，指针不消失）再淡出画布星环并休眠，再次移动 / 按下时先抬升画布星环透明度再移除 idle 类，两者短暂交叠、无无指针空窗；`#loader` 始终显示 CSS 主题星盘，加载层淡出后由画布星环接管。桌面壁纸宿主模式下不隐藏也不替换系统指针，仅在控制台 / `#btn-toggle-ui` / 引导卡片等交互命中区于画布上叠加 30 px 主题星盘图形，交互命中区内跳过空闲淡出使星盘常驻，离开命中区后恢复空闲淡出与休眠，点击也会刷新活动时间并唤回星盘。
 - **碎屏退出动画**：托管退出（托盘菜单 → 退出）时播放约 1.66 秒玻璃碎裂转场后退出：放射状裂纹 → 短暂蓄力 → 画面碎裂坠落；宿主设 3000 ms 兜底定时器，页面无响应时仍会强制完成退出。独立浏览器中按 `Ctrl+Shift+E` 可预览该动画（不会退出宿主）。
 - **启动加载优化**：加载层标题「秘境星仪」、副标题「正在唤醒神圣几何法阵...」，圆环与标题间距收紧，视觉更紧凑。
 - **自定义安装向导**：双击安装 EXE 进入黑金星轨主题 WinForms 向导（760×476、圆角无边框、可拖动），依次完成「环境准备 → 安装选项 → 部署完成」；可选择「安装完成后立即启动 秘境星仪」与「快速静默安装（使用当前引导界面进度条）」，内嵌 MSI 安装进度与完成页上手指引；安装中拦截 Alt+F4，需要重启（退出码 3010/1641）时提示重启且不自动启动应用。
@@ -136,7 +136,8 @@ v2.0.0 起，应用已从 Electron 全面重构为**极小的 C# 原生宿主（
 - **输入范围**：拖拽与滚轮仅作用于桌面壁纸层——在任务栏、其他应用窗口或控制台面板上滚动不会缩放画面；拖拽旋转进行中不转发滚轮；轻点（位移未超过 3 px 阈值的单击）会被忽略，不触发页面交互。
 - **控制台**：面板与右下角圆形小按钮都保留；鼠标进入热区（面板/按钮外扩 48 px，并裁剪到工作区内）时浮现，距屏幕边缘 16 px 定位。
 - **新手引导卡片**：`#mj-onboard` 由 `app/fx.js` 懒创建，首次启动 1.1 秒后显示，已读状态写入 `localStorage` 键 `mj_onboard_done_v2`。引导卡片矩形会经 `native/web/preload.js` 并入 `hitRects`（MutationObserver 监听显隐），宿主输入转发在命中区内切换为面板模式，因此在壁纸层中可直接点击卡片按钮。卡片配色随当前主题变量（accentStrong / glowSoft / iconGlow 等）联动金、银青、翠、紫四套主题。
-- **视觉特效**：全屏 2D 画布 `#mj-fx-canvas`（`z-index: 35`，`pointer-events: none`）不拦截任何输入。宿主仅在桌面层光标移动 ≥2 px 或进出桌面层时发送 `cursor` 消息，左键按下时发送 `clickEffect` 消息；独立浏览器环境（不存在 `window.__XG_ENV__`）直接监听本地指针事件。特效绘制约 30 fps 节流（`RUNTIME_FRAME_MS=31`）、DPR 上限 1.5；光标静止后轨迹约 0.34 秒淡出、微准星静置约 3.6 秒后淡出，全部收敛后 rAF 循环自动停止，空闲零额外开销。
+- **视觉特效**：全屏 2D 画布 `#mj-fx-canvas`（`z-index: 35`，`pointer-events: none`）不拦截任何输入。宿主仅在桌面层光标移动 ≥2 px、进出桌面层或 `interactive` 变化时发送 `cursor` 消息（含 `interactive` 字段，表示光标位于桌面层且落在控制台 / `#btn-toggle-ui` / 引导卡片命中区内），左键按下时发送 `clickEffect` 消息；独立浏览器环境（不存在 `window.__XG_ENV__`）直接监听本地指针事件。特效绘制约 30 fps 节流（`RUNTIME_FRAME_MS=31`）、DPR 上限 1.5；光标静止后轨迹约 0.34 秒淡出、微准星静置约 3.6 秒后淡出，全部收敛后 rAF 循环自动停止，空闲零额外开销。宿主模式下光标位于交互命中区（`interactive` 为 true）时跳过 3.6 秒空闲淡出并刷新计时，星盘叠加常驻，离开命中区后恢复空闲淡出与 rAF 休眠。
+- **主题星盘自定义光标**：`app/fx.css` 在 `:root` 定义 `--mj-cursor` / `--mj-cursor-pointer`（黑曜鎏金默认 32×32 星盘 SVG data-URI，热点 16 16），由 `app/fx.js` 的 `buildCursorSVG(palette, isPointer)` 按当前主题 accent / secondary 生成并通过 `applyThemePalette` 实时写入变量。仅独立浏览器模式（无 `window.__XG_ENV__`）在指针移动 / 按下时给 `html` 添加 `mj-custom-cursor` 类，隐藏系统指针并替换为星盘光标（可点击控件为星盘指针态、文本输入保留 `cursor: text`）；指针静止约 3.6 秒时给 `html` 添加 `mj-cursor-idle`，先由 CSS 静态主题星盘接管基础区域光标（交互控件仍用指针态），随后画布星环淡出、rAF 休眠，静止时指针不消失；再次移动 / 按下时先将画布星环 alpha 抬至 ≥0.85，待其重新可见后由 `restoreDynamicCursorIfReady` 移除 `mj-cursor-idle`，与 CSS 星盘短暂交叠、无无指针空窗。`#loader`（`z-index: 50`）不在 `cursor: none` 列表内，始终显示 `var(--mj-cursor)`，加载层淡出后由画布星环接管。指针移出、页面隐藏 / 卸载、窗口失焦、碎屏退出（`body.mj-exiting` 时 `#canvas-container` 禁用指针事件、`enableCustomCursor` 直接返回）以及拖拽中 `pointerup` / `pointercancel` 落在视口外或页面失焦时调用 `releaseCustomCursor()` / `disableCustomCursor()` 移除相关类（含 `mj-cursor-idle`）恢复系统指针；`body.mj-exiting` 下兜底 CSS 显式覆盖各 ID、交互控件与滑块 thumb 伪元素以保证特异性。宿主模式绝不添加 `mj-custom-cursor` 或 `mj-cursor-idle`、绝不使用 `cursor: none`；系统指针始终可见，仅在 `cursor` 消息 `interactive: true` 时于交互命中区叠加 30 px 主题星盘位图（纯视觉），并在交互区内跳过 3.6 秒空闲淡出（保持 `targetAlpha=1` 并刷新计时），点击时刷新活动时间并在未退出且指针在页面内时唤回星盘；离开交互命中区后恢复原空闲淡出与 rAF 休眠。
 - **开机自启**：默认关闭。开启后写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，值名「秘境星仪」，值为带引号的 exe 完整路径。
 - **单实例**：再次启动 exe 时，第二个进程立即退出，已有实例弹出托盘气泡「已在桌面壁纸层运行。将鼠标移到屏幕右下角可显示控制台。」。
 - **锁屏与显示变化**：锁屏时暂停输入轮询与 WebView 渲染，解锁后恢复并自检挂载；分辨率/缩放变化时更新窗口边界、重新挂载并向页面发送新的环境尺寸。
@@ -154,7 +155,7 @@ v2.0.0 起，应用已从 Electron 全面重构为**极小的 C# 原生宿主（
 | 渲染节奏 | 持续 rAF 渲染，未节流（本次实测 rAF 回调约 58.2 fps，随整机负载波动） | 渲染循环按 ≥15.5 ms 间隔节流（约 60 fps 封顶，实测实际渲染约 54.9 fps）；特效层 30 fps 节流且空闲自动休眠 |
 | 宿主进程 | Electron 主进程 + 渲染/GPU/工具进程（内置 Chromium） | 单个 WinForms 宿主（`秘境星仪.exe`，392,704 字节）+ 系统 WebView2 运行时进程组（页面仍运行在 Chromium 内核中） |
 | 运行依赖 | 仅 Windows 10/11 x64 | Windows 10/11 x64 + WebView2 Runtime（Win11/多数 Win10 自带）+ .NET Framework 4.8（自带） |
-| 桌面层交互 | koffi 调 Win32 + uiohook 全局滚轮 + `sendInputEvent` | 直接 P/Invoke Win32 + `WH_MOUSE_LL` 全局滚轮 + CDP `Input.dispatchMouseEvent`；v2.1.0 通过 `cursor` / `clickEffect` / `exitShatter` 消息驱动页面特效与退出动画 |
+| 桌面层交互 | koffi 调 Win32 + uiohook 全局滚轮 + `sendInputEvent` | 直接 P/Invoke Win32 + `WH_MOUSE_LL` 全局滚轮 + CDP `Input.dispatchMouseEvent`；v2.1.0 通过 `cursor`（含 `interactive`）/ `clickEffect` / `exitShatter` 消息驱动页面特效、交互区光标叠加与退出动画 |
 | 视觉特效与引导 | 无 | `app/fx.js` + `app/fx.css`：主题色鼠标光轨 / 微准星、点击特效、碎屏退出动画、首次启动引导卡片与 `?` 重播 |
 
 > 宿主自身不含浏览器内核：exe（392,704 字节）加上 3 个 WebView2 SDK DLL（共 947,280 字节）仅约 1.3 MB；页面运行在系统共享的 WebView2 运行时中。`dist\秘境星仪\` 构建产物共 30 个文件、2,424,507 字节（2.31 MB）。
@@ -182,20 +183,21 @@ v2.0.0 起，应用已从 Electron 全面重构为**极小的 C# 原生宿主（
 - `HostContext.cs`：控制器。托盘图标与菜单、开机自启注册表读写与路径同步（`SyncLoginItemPath`）、单实例激活气泡、显示设置变化（`DisplaySettingsChanged`）与锁屏会话事件（`SessionSwitch`）、窗口重建调度与退出清理。退出流程（`QuitApp`）向页面发送 `{"type":"exitShatter"}` 并等待 `exitShatterDone`（3000 ms 兜底定时器 `exitFallbackTimer`）；等待期间以 `Exiting`（`isQuitting || exitShatterPending`）为统一判据，停止输入转发 / 滚轮钩子 / 各定时器并隐藏托盘图标，防止重建窗口竞态；`exitShatterDone` 仅在 `exitShatterPending` 状态被接受，防止页面脚本越权退出；WebView2 未就绪或消息投递失败时直接 `FinishQuit`。
 - `WallpaperForm.cs`：`FormBorderStyle.None` 的无边框窗体 + WebView2 控件；创建 `%LOCALAPPDATA%\MijingXingyi\WebView2` 用户数据目录，设置浏览器参数、禁用右键菜单/状态栏/缩放/浏览器快捷键、自动拒绝权限请求、导航白名单（仅 `https://app.local/`），并通过虚拟主机映射将 `app.local` 指向 `app\` 目录；启动前将 `window.__XG_ENV__` 与控制台 preload 注入为文档创建脚本。保留 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 环境变量透传，供冒烟测试注入 CDP 调试端口。
 - `WallpaperHost.cs`：桌面壁纸层挂载。探测 raised / classic 桌面拓扑，`SetParent` 到 `Progman`（或经典拓扑的 `WorkerW`）并按 z 序插到 `SHELLDLL_DefView` 之下，每 4 秒校验父窗口、样式、矩形与可见性，失效自动重挂载或重建。
-- `InputForwarder.cs`：输入转发。60 Hz 轮询光标与左键，`WindowFromPoint` + `GetAncestor` 判定桌面层，维护 idle/pending/drag/panel 状态机，经 CDP `Input.dispatchMouseEvent` 注入拖拽与滚轮事件。v2.1.0 新增：桌面层光标移动 ≥2 px 或进出桌面层变化时发送 `{"type":"cursor","x","y","inside"}`，桌面层左键按下时发送 `{"type":"clickEffect","x","y"}`；`panel.HitRects` 现在包含引导卡片矩形，命中时走面板模式。
+- `InputForwarder.cs`：输入转发。60 Hz 轮询光标与左键，`WindowFromPoint` + `GetAncestor` 判定桌面层，维护 idle/pending/drag/panel 状态机，经 CDP `Input.dispatchMouseEvent` 注入拖拽与滚轮事件。v2.1.0 新增：桌面层光标移动 ≥2 px、进出桌面层或 `interactive` 变化时发送 `{"type":"cursor","x","y","inside","interactive"}`（`interactive` 为光标位于桌面层且位于 `panel.HitRects` 内，供页面在交互命中区叠加主题星盘图形），桌面层左键按下时发送 `{"type":"clickEffect","x","y"}`；`panel.HitRects` 现在包含引导卡片矩形，命中时走面板模式。宿主窗口为桌面壁纸常驻层（`WS_CHILD + WS_EX_TOOLWINDOW + WS_EX_NOACTIVATE` 挂到 `Progman`/`WorkerW`，位于桌面图标层之下，不激活不抢焦点、不接收真实鼠标事件），代码中不存在 `ShowCursor` / `SetSystemCursor` / `SetCursor` / `WM_SETCURSOR` / `LoadCursor`，系统指针从未被隐藏或替换。
 - `WheelHook.cs`：独立线程的 `WH_MOUSE_LL` 低级鼠标钩子，采集全局滚轮增量并交给输入转发器过滤。
 - `NativeMethods.cs` / `Log.cs` / `app.manifest`：Win32 P/Invoke 声明、日志、系统级 DPI 感知清单（`app.manifest` 版本 2.1.0.0）。
-- `web/preload.js`：注入页面的控制台状态机（固定定位、热区计算、自动淡隐/悬停浮现、折叠交互），通过 `window.chrome.webview` 与宿主交换 `state` / `hover` / `shown` / `env` 消息；v2.1.0 新增用 MutationObserver 监听 `#mj-onboard` 显隐并并入 `hitRects`，以及把宿主的 `cursor` / `clickEffect` / `exitShatter` 消息转发给 `window.__MJ_FX__`，并在碎屏动画完成后向宿主回发 `exitShatterDone`。
+- `web/preload.js`：注入页面的控制台状态机（固定定位、热区计算、自动淡隐/悬停浮现、折叠交互），通过 `window.chrome.webview` 与宿主交换 `state` / `hover` / `shown` / `env` 消息；v2.1.0 新增用 MutationObserver 监听 `#mj-onboard` 显隐并并入 `hitRects`，以及把宿主的 `cursor` / `clickEffect` / `exitShatter` 消息转发给 `window.__MJ_FX__`（`cursor` 转发为 `onCursor(x, y, !!inside, !!interactive)`，兼容旧 3 参数调用，`interactive` 缺省 `false`），并在碎屏动画完成后向宿主回发 `exitShatterDone`。
 
 ### 页面特效与引导（`app/fx.js`、`app/fx.css`）
 
-- `app/fx.css`：加载层排版（`#loader` 标题 / 副标题样式与间距）、全屏特效画布 `#mj-fx-canvas`（`z-index: 35`、`pointer-events: none`）、引导卡片 `#mj-onboard` 与控制台标题栏 `#btn-guide` 按钮样式，以及主题 CSS 变量（`--mj-accent` / `--mj-accent-strong` / `--mj-glow` / `--mj-icon-glow` 等）。
+- `app/fx.css`：加载层排版（`#loader` 标题 / 副标题样式与间距）、全屏特效画布 `#mj-fx-canvas`（`z-index: 35`、`pointer-events: none`）、引导卡片 `#mj-onboard` 与控制台标题栏 `#btn-guide` 按钮样式、独立浏览器模式自定义星盘光标样式（`html.mj-custom-cursor` 下隐藏系统指针、交互控件使用星盘指针态、文本输入保留 `cursor: text`；`html.mj-cursor-idle` 下基础区域交还 CSS 静态主题星盘 `var(--mj-cursor)`、交互控件仍为 `var(--mj-cursor-pointer)`；`#loader`（`z-index: 50`）不在 `cursor: none` 列表内，始终显示 `var(--mj-cursor)`；`body.mj-exiting #canvas-container` 额外 `pointer-events: none`，兜底恢复 `cursor: auto` 时显式补齐各 ID、交互控件与滑块 thumb 伪元素以保证特异性），以及主题 CSS 变量（`--mj-accent` / `--mj-accent-strong` / `--mj-glow` / `--mj-icon-glow` / `--mj-cursor` / `--mj-cursor-pointer` 等）。
 - `app/fx.js`：对外暴露 `window.__MJ_FX__`（`onCursor`、`onClick`、`setTheme`、`triggerExitShatter`、`showOnboarding`），内核包含：
   - 四套主题调色板（黑曜金 `obsidianGold`、天青银 `celestialSilver`、秘法翠 `arcaneEmerald`、虚空紫 `voidAmethyst`），跟随控制台主题切换同步 CSS 变量与特效颜色；
   - 运行时鼠标星尘光轨、旋转星盘微准星与点击波纹 / 符文环 / 星火 / 晶屑：`RUNTIME_FRAME_MS=31`（约 30 fps 节流）、DPR 上限 1.5，光标静止后轨迹约 0.34 秒淡出、微准星静置 3600 ms 后淡出，`hasActiveFx()` 收敛后 rAF 循环自动休眠；
+  - 主题星盘光标：`buildCursorSVG(palette, isPointer)` 按主题 accent / secondary 生成 32×32 星盘 SVG（普通态与可点击态，热点 16 16），`applyThemePalette` 实时写入 `--mj-cursor` / `--mj-cursor-pointer`；独立浏览器模式在 `pointermove` / `pointerdown` 时调用 `enableCustomCursor()` 添加 `mj-custom-cursor`（检测到 `body.mj-exiting` 直接返回），静止约 3.6 秒且 rAF 即将休眠前由 `enableIdleCursor()` 给 `html` 添加 `mj-cursor-idle`，以 CSS 静态主题星盘接管基础区域光标，随后画布星环淡出、rAF 休眠；再次输入时 `onCursorInput` 先把画布星环 alpha 抬至 ≥0.85，待 `restoreDynamicCursorIfReady()` 在星环重新可见后移除 `mj-cursor-idle`，与 CSS 星盘短暂交叠、不出现无指针空窗；在 `pointerleave` / `mouseleave` / `documentElement mouseleave` / `visibilitychange(hidden)` / `pagehide` / `beforeunload` / 窗口 `blur` / 碎屏退出 `triggerExitShatter`，以及 `pointerup` / `pointercancel` 时指针位于视口外或页面失焦（`isPointerOutsideOrUnfocused`）时调用 `releaseCustomCursor()`（内部 `disableCustomCursor()` 一并移除 `mj-custom-cursor` 与 `mj-cursor-idle`）并清空按下、悬停与 `interactive` 状态；宿主模式不添加上述类、仅根据 `interactive` 在画布上叠加 30 px 主题星盘位图（交互命中区期间刷新 `lastMoveAt` 并保持 `targetAlpha=1`，即星盘叠加常驻，离开命中区恢复空闲淡出与 rAF 休眠），`spawnClickEffect` 也刷新 `lastMoveAt` 并在非退出态且 `cursor.inside` 时恢复 `targetAlpha=1`（原地点击可唤回星盘），系统箭头保持可见；
   - 碎屏退出动画：`T_TOTAL=1.66` 秒，从屏幕中心放射裂纹 → 蓄力定格 → 实时画面碎裂坠落与 3D 翻滚；宿主环境由 `exitShatter` 消息触发，并在结束时回发 `exitShatterDone`；
   - 首次使用引导卡片：3 步（拖动旋转 / 滚轮缩放 / 控制台与托盘），首次启动 1.1 秒后显示，`localStorage` 键 `mj_onboard_done_v2`，`Esc` 或点击关闭；控制台标题栏 `?` 按钮随时重播；
-  - 环境适配：独立浏览器直接监听 `pointermove` / `pointerdown`，并提供 `Ctrl+Shift+E` 预览碎屏动画；存在 `window.__XG_ENV__`（宿主环境）时改由 preload 转发，避免重复触发。
+  - 环境适配：独立浏览器直接监听 `pointermove` / `pointerdown` / `pointerup` / `pointercancel`，启用主题星盘自定义光标（含空闲时 `mj-cursor-idle` CSS 静态星盘交还），并提供 `Ctrl+Shift+E` 预览碎屏动画；存在 `window.__XG_ENV__`（宿主环境）时改由 preload 转发，避免重复触发，绝不添加 `mj-custom-cursor` / `mj-cursor-idle` 或使用 `cursor: none`；`#loader` 淡出前始终显示 CSS 主题星盘，加载层淡出后由画布星环接管。
 
 ### 安装包（`installer/`）
 
@@ -268,7 +270,7 @@ python scripts/gen-icon.py
 
 `verify-setup.js` 零外部依赖（Node 内置模块 + Windows PowerShell 5.1 只读探测），共 27 项检查，版本号从 `package.json` 读取而非硬编码。核验：内嵌 MSI 与 `release\秘境星仪-2.1.0-x64.msi` 字节级一致（`--sha256` + `--extract` 回读哈希与大小）、命令行参数边界（`--help` exit 0 且输出包含标题/版本/用法、未知参数或 `--extract` 缺目录 exit 2）、PE 内嵌图标为纯金色且与 `秘境星仪.exe` 逐像素一致、资源管理器展示图标（`SHGetFileInfo`）金色占主导（同步文件夹可能叠加蓝色角标，仅记录像素数）、`.msi` 仍为系统通用蓝色图标（记录现状，说明为何提供 EXE 引导程序）、版本信息（ProductName / FileVersion / OriginalFilename / CompanyName）、PE 子系统为 Windows GUI、程序集引用含 `System.Windows.Forms` / `System.Drawing`、清单为 `asInvoker` 且不声明 `dpiAware`、`build-setup.ps1` 已加入 WinForms/Drawing 引用、无残留进程与临时目录 `%TEMP%\MijingXingyiSetup-*`。成功输出 `SETUP_VERIFY_OK`、失败输出 `SETUP_VERIFY_FAILED`（exit 0 / 1）。脚本不会调用 `msiexec /i`，不实际安装。
 
-冒烟测试成功输出 `SMOKE_OK`、失败输出 `SMOKE_FAILED`（exit 0 / 1），共 19 项必需检查（v2.1.0 新增 `fxApiOk`、`fxCanvasOk`（`#mj-fx-canvas` 的 `pointer-events:none`）、`fxCanvasCountOk`（页面 canvas 数 === 2）），截图固定保存到 `release\smoke-preview-native.png`。脚本运行前若检测到已有「秘境星仪」宿主或本次用户数据目录关联的 `msedgewebview2` 残留会报错退出（exit 1），不会结束其他进程；结束时只清理本次启动的进程树，并校验无残留。性能采样成功输出 `PERF_OK`、失败输出 `PERF_FAILED`，报告写入 `release\perf-native.txt`（冷启动、空闲内存/CPU、渲染帧率（实际渲染帧，60 fps 封顶下约 55 fps）、产物大小；若存在 `release\win-unpacked` 会附带旧版 Electron 对照）。
+冒烟测试成功输出 `SMOKE_OK`、失败输出 `SMOKE_FAILED`（exit 0 / 1），共 21 项必需检查（v2.1.0 新增 `fxApiOk`、`fxCanvasOk`（`#mj-fx-canvas` 的 `pointer-events:none`）、`fxCanvasCountOk`（页面 canvas 数 === 2）；本次更新新增 `fxCursorThemeOk` 与 `fxCursorHostNoHideOk`：前者采用自适应主题探测——读取初始 `--mj-cursor` / `--mj-cursor-pointer` 并解码颜色识别初始主题 key，动态选择与初始不同的目标主题（如初始黑曜鎏金切到苍穹秘银、初始苍穹秘银切到秘境翡翠）切换并校验两变量色值变化，再恢复初始主题并严格比较恢复后的两个变量与初始值逐字节一致（`restoredMatchesInitial`），不再硬编码具体主题；主流程兜底也会恢复到初始主题；后者在宿主模式下调用 `onCursor(x, y, true, true)` 前后及复位后均无 `mj-custom-cursor` 类、`html` / `body` 计算 `cursor` 不为 `none`），截图固定保存到 `release\smoke-preview-native.png`。两项光标探测安排在截图之后，额外耗时约 0.5–0.7 秒。脚本运行前若检测到已有「秘境星仪」宿主或本次用户数据目录关联的 `msedgewebview2` 残留会报错退出（exit 1），不会结束其他进程；结束时只清理本次启动的进程树，并校验无残留。性能采样成功输出 `PERF_OK`、失败输出 `PERF_FAILED`，报告写入 `release\perf-native.txt`（冷启动、空闲内存/CPU、渲染帧率（实际渲染帧，60 fps 封顶下约 55 fps）、产物大小；若存在 `release\win-unpacked` 会附带旧版 Electron 对照）。
 
 也可以使用 `package.json` 中的脚本别名（需已安装 Node.js 22+ / npm）：`npm run build:native`、`npm run build:msi`、`npm run smoke`、`npm run perf`、`npm run icon`（EXE 安装引导程序与核验脚本暂无 npm 别名，直接使用上述 `pwsh` / `node` 命令）。
 
@@ -297,8 +299,8 @@ python scripts/gen-icon.py
 ```text
 app/                          Three.js 壁纸页面（离线化、压缩后的静态资源）
   index.html                  页面主体（内联压缩 CSS/JS，约 58 KB）
-  fx.css                      启动加载排版、特效画布、引导卡片与主题变量样式
-  fx.js                       运行时鼠标/点击特效、碎屏退出动画、首次使用引导卡片
+  fx.css                      启动加载排版、特效画布、引导卡片、主题变量与自定义星盘光标样式
+  fx.js                       运行时鼠标/点击特效、主题星盘光标、碎屏退出动画、首次使用引导卡片
   vendor/
     tailwind.css              预编译 Tailwind 静态样式（约 14 KB）
     three/                    three.js 0.169.0 压缩版（module + addons）与 LICENSE
@@ -311,7 +313,7 @@ native/                       C# 原生宿主源码（.NET Framework 4.8，C# 5�
   HostContext.cs              控制器：托盘、自启、显示/会话事件、重建调度、碎屏退出握手
   WallpaperForm.cs            WinForms 窗体 + WebView2 环境与安全设置
   WallpaperHost.cs            桌面壁纸层拓扑探测、挂载、自检
-  InputForwarder.cs           桌面层鼠标输入转发（CDP）+ cursor/clickEffect 特效消息
+  InputForwarder.cs           桌面层鼠标输入转发（CDP）+ cursor（含 interactive）/clickEffect 特效消息
   WheelHook.cs                全局滚轮钩子（WH_MOUSE_LL）
   NativeMethods.cs            Win32 P/Invoke 声明
   Log.cs                      宿主日志
@@ -328,7 +330,7 @@ scripts/
   build-msi.ps1              调用原生构建 + WiX heat/candle/light 生成 MSI
   build-setup.ps1             编译 installer/Setup 为 EXE 安装引导程序并内嵌 MSI
   verify-setup.js             Node 核验 EXE 安装引导程序（27 项：内嵌 MSI 一致性、参数、图标、版本/PE/清单/程序集、残留）
-  smoke.js                    Node 冒烟测试（启动 dist exe 经 CDP 校验，19 项必需检查）
+  smoke.js                    Node 冒烟测试（启动 dist exe 经 CDP 校验，21 项必需检查，含主题星盘光标与宿主不隐藏系统指针探测）
   perf.js                     Node 性能采样（冷启动、内存/CPU、渲染帧率（实际渲染帧）、产物大小；输出 release/perf-native.txt）
   gen-icon.py                 程序化生成黑金浑天仪图标（assets/icon.ico、build/icon.png）
 build/icon.png                图标 512x512 母版
@@ -410,6 +412,7 @@ Inter 字体仅包含拉丁子集，中文按页面原逻辑回退到系统字�
 
 - **首次启动引导卡片**：新增三步引导（`#mj-onboard`，启动后约 1.1 s 出现），说明旋转/缩放、控制台与托盘；支持点击遮罩、`Esc` 或「知道了」关闭，适配四套主题色；已读状态记于 `localStorage` 键 `mj_onboard_done_v2`，控制台 `?` 按钮（`#btn-guide`）可随时重播。
 - **运行时视觉特效**：新增 `app/fx.js` 与 `app/fx.css`，覆盖式画布 `#mj-fx-canvas`（`z-index: 35`、`pointer-events: none`）绘制鼠标拖尾、微准星、点击涟漪/粒子、控制台按钮高亮与 `?` 按钮提示；30 fps 节流（`RUNTIME_FRAME_MS=31`）、DPR 上限 1.5，空闲约 3.6 s 后渐隐并停止 rAF 休眠，不增加常态 CPU 负担。
+- **主题星盘自定义光标（v2.1.0 后续更新）**：`app/fx.css` 新增 `--mj-cursor` / `--mj-cursor-pointer`（默认黑曜鎏金 32×32 星盘 SVG，热点 16 16），`app/fx.js` 的 `buildCursorSVG` 按主题实时生成并写入变量；独立浏览器预览启用 `html.mj-custom-cursor` 自绘星盘光标，静止约 3.6 秒时以 `html.mj-cursor-idle` CSS 静态星盘交还（指针不消失），再次输入先抬升画布星环 alpha 至 ≥0.85 再移除 idle 类，二者短暂交叠无无指针空窗；`#loader` 始终显示 CSS 主题星盘；碎屏退出时禁用 `#canvas-container` 指针事件且 `enableCustomCursor` 直接返回，拖拽中 `pointerup` / `pointercancel` 落在视口外或失焦时释放自定义光标。宿主模式保持系统指针可见，仅在控制台 / `#btn-toggle-ui` / 引导卡片交互命中区叠加 30 px 主题星盘图形，命中区内跳过空闲淡出使星盘常驻，点击也会刷新活动时间并唤回星盘。`cursor` 消息新增 `interactive` 字段，preload 以四参数转发给 `onCursor`；冒烟检查相应增至 21 项（新增 `fxCursorThemeOk`、`fxCursorHostNoHideOk`，主题探测自适应初始主题并恢复至逐字节一致）。
 - **碎屏退出动画**：托盘「退出」改为两阶段握手——宿主下发 `exitShatter`，页面播放约 1.66 s 的玻璃碎裂动画后回传 `exitShatterDone`，宿主收到即退出；页面不可用或 3 s 超时由宿主兜底直接退出。浏览器预览中按 `Ctrl+Shift+E` 可单独预览该动画。
 - **启动加载优化**：页面出现前显示「秘境星仪 / 正在唤醒神圣几何法阵...」加载排版，并提前建立 WebView2 预热；本机冷启动就绪平均 1.64 s（n=3，旧版 Electron 2.87 s；数值随整机负载波动），宿主 spawn→目标平均 865 ms（旧版 Electron 788 ms）。
 - **自定义安装向导**：EXE 安装引导程序改为 760×476 自绘向导（环境准备 → 安装选项 → 部署完成），提供「安装完成后立即启动 秘境星仪」与「快速静默安装（使用当前引导界面进度条）」两个选项，实时展示安装进度与真实退出码提示（0 / 3010 / 1641 / 1602）；安装过程中拦截 Alt+F4；原有 CLI 参数（`/quiet`、`/passive`、`/norestart`、`--extract`、`--sha256`、`--help`）保持不变；清单改为 `asInvoker` 且不声明 `dpiAware`，保证画面清晰。

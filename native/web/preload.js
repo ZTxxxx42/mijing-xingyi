@@ -570,7 +570,7 @@
       applyEnv(m);
     } else if (m.type === 'cursor') {
       if (window.__MJ_FX__ && typeof window.__MJ_FX__.onCursor === 'function') {
-        window.__MJ_FX__.onCursor(m.x, m.y, !!m.inside);
+        window.__MJ_FX__.onCursor(m.x, m.y, !!m.inside, !!m.interactive);
       }
     } else if (m.type === 'clickEffect') {
       if (window.__MJ_FX__ && typeof window.__MJ_FX__.onClick === 'function') {
