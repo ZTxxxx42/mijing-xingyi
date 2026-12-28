@@ -1,0 +1,2624 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>星轨 · 秘境星仪 3D动态壁纸</title>
+    <!-- Tailwind CSS 用于极简毛玻璃控制台 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+    <!-- Three.js 0.169.0 ES Modules Importmap (via esm.sh) -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://esm.sh/three@0.169.0",
+            "three/addons/": "https://esm.sh/three@0.169.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+            background-color: #050508;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 自定义精致滑块 */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.16);
+            outline: none;
+            transition: background 0.2s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #ffffff;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.6);
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+            box-shadow: 0 0 14px rgba(255, 255, 255, 0.95);
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 13px;
+            height: 13px;
+            border: none;
+            border-radius: 50%;
+            background: #ffffff;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.6);
+            cursor: pointer;
+        }
+
+        /* 控制面板折叠动画 */
+        .panel-transition {
+            transition: opacity 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+                        transform 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+                        visibility 0.32s;
+        }
+        .panel-hidden {
+            opacity: 0;
+            transform: translateY(14px) scale(0.96);
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        /* 启动加载遮罩 */
+        #loader {
+            transition: opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.75s;
+        }
+        #loader.fade-out {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        @keyframes slow-spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        @keyframes reverse-spin {
+            from { transform: rotate(360deg); }
+            to { transform: rotate(0deg); }
+        }
+        .loader-ring-outer {
+            animation: slow-spin 2.4s linear infinite;
+        }
+        .loader-ring-inner {
+            animation: reverse-spin 1.8s linear infinite;
+        }
+    </style>
+</head>
+<body class="text-white antialiased">
+
+    <!-- 启动加载过渡层 -->
+    <div id="loader" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#060609]">
+        <div class="relative w-16 h-16 mb-5">
+            <div class="loader-ring-outer absolute inset-0 rounded-full border-2 border-white/10 border-t-amber-300/90"></div>
+            <div class="loader-ring-inner absolute inset-2 rounded-full border border-white/10 border-b-amber-200/70"></div>
+            <div class="absolute inset-4 rounded-full bg-gradient-to-tr from-amber-500/25 to-white/10 border border-white/15"></div>
+        </div>
+        <div class="text-xs tracking-[0.28em] text-white/75 font-light">正在唤醒秘境星仪与神圣几何法阵...</div>
+    </div>
+
+    <!-- 3D 渲染画布容器 -->
+    <div id="canvas-container" aria-label="星轨 3D 动态壁纸"></div>
+
+    <!-- 顶部轻提示 Toast -->
+    <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-xs tracking-wide text-white/95 shadow-2xl opacity-0 pointer-events-none transition-all duration-300">
+        提示信息
+    </div>
+
+    <!-- 右下角悬浮控制区 -->
+    <div class="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3">
+        <!-- 毛玻璃控制面板 -->
+        <div id="control-panel" class="panel-transition w-72 sm:w-80 max-h-[82vh] overflow-y-auto rounded-2xl bg-neutral-950/65 backdrop-blur-xl border border-white/15 shadow-2xl p-4 text-sm">
+            <!-- 标题栏 -->
+            <div class="flex items-center justify-between pb-3 mb-3 border-b border-white/10">
+                <div class="flex items-center gap-2">
+                    <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"></span>
+                    <span class="font-medium tracking-wide text-white/95">秘境星仪控制台</span>
+                </div>
+                <span class="text-[11px] text-white/45">拖拽旋转 · 滚轮缩放</span>
+            </div>
+
+            <!-- 4 套高阶科幻/魔幻主题 -->
+            <div class="mb-3.5">
+                <div class="text-xs text-white/60 mb-2">秘境材质与能量主题</div>
+                <div class="grid grid-cols-2 gap-2" id="theme-buttons">
+                    <button data-theme="obsidianGold" class="theme-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border border-white/25 bg-white/15 text-xs font-medium text-white transition hover:bg-white/20">
+                        <span class="w-3 h-3 rounded-full bg-gradient-to-tr from-neutral-900 via-amber-500 to-yellow-200 shrink-0 ring-1 ring-white/25"></span>
+                        <span>黑曜鎏金</span>
+                    </button>
+                    <button data-theme="celestialSilver" class="theme-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border border-white/10 bg-white/5 text-xs font-medium text-white/80 transition hover:bg-white/15">
+                        <span class="w-3 h-3 rounded-full bg-gradient-to-tr from-slate-900 via-cyan-300 to-white shrink-0 ring-1 ring-white/25"></span>
+                        <span>苍穹秘银</span>
+                    </button>
+                    <button data-theme="arcaneEmerald" class="theme-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border border-white/10 bg-white/5 text-xs font-medium text-white/80 transition hover:bg-white/15">
+                        <span class="w-3 h-3 rounded-full bg-gradient-to-tr from-amber-950 via-emerald-400 to-teal-200 shrink-0 ring-1 ring-white/25"></span>
+                        <span>秘境翡翠</span>
+                    </button>
+                    <button data-theme="voidAmethyst" class="theme-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border border-white/10 bg-white/5 text-xs font-medium text-white/80 transition hover:bg-white/15">
+                        <span class="w-3 h-3 rounded-full bg-gradient-to-tr from-purple-950 via-fuchsia-500 to-violet-200 shrink-0 ring-1 ring-white/25"></span>
+                        <span>虚空紫晶</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 圆环数量滑块 (3-8, 默认 6) -->
+            <div class="mb-3">
+                <div class="flex items-center justify-between text-xs mb-1">
+                    <span class="text-white/60">圆环数量</span>
+                    <span id="ring-count-value" class="font-mono text-white/90">6 环</span>
+                </div>
+                <input id="ring-count-slider" type="range" min="3" max="8" step="1" value="6">
+            </div>
+
+            <!-- 旋转速度滑块 -->
+            <div class="mb-3">
+                <div class="flex items-center justify-between text-xs mb-1">
+                    <span class="text-white/60">旋转速度</span>
+                    <span id="speed-value" class="font-mono text-white/90">1.0x</span>
+                </div>
+                <input id="speed-slider" type="range" min="0" max="3" step="0.1" value="1.0">
+            </div>
+
+            <!-- 辉光强度滑块 -->
+            <div class="mb-3">
+                <div class="flex items-center justify-between text-xs mb-1">
+                    <span class="text-white/60">辉光强度</span>
+                    <span id="bloom-value" class="font-mono text-white/90">0.48</span>
+                </div>
+                <input id="bloom-slider" type="range" min="0" max="1.2" step="0.04" value="0.48">
+            </div>
+
+            <!-- 背景星云与粒子浓度滑块 -->
+            <div class="mb-3">
+                <div class="flex items-center justify-between text-xs mb-1">
+                    <span class="text-white/60">星云与星尘浓度</span>
+                    <span id="bg-density-value" class="font-mono text-white/90">1.00</span>
+                </div>
+                <input id="bg-density-slider" type="range" min="0.1" max="1.6" step="0.05" value="1.0">
+            </div>
+
+            <!-- 神秘能量强度滑块 -->
+            <div class="mb-3.5">
+                <div class="flex items-center justify-between text-xs mb-1">
+                    <span class="text-white/60">神秘能量强度</span>
+                    <span id="arcane-value" class="font-mono text-white/90">1.00</span>
+                </div>
+                <input id="arcane-slider" type="range" min="0" max="1.6" step="0.05" value="1.0">
+            </div>
+
+            <!-- 操作按钮组 (4 键均衡排布) -->
+            <div class="grid grid-cols-4 gap-1.5 pt-2.5 border-t border-white/10">
+                <button id="btn-pause" class="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-[11px] text-white/90 transition active:scale-95">
+                    <svg id="icon-pause" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10 6v12m4-12v12" />
+                    </svg>
+                    <svg id="icon-play" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 5v14l11-7z" />
+                    </svg>
+                    <span id="text-pause">暂停</span>
+                </button>
+
+                <button id="btn-reset" class="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-[11px] text-white/90 transition active:scale-95">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 12a8 8 0 0114.93-4M20 4v4h-4M20 12a8 8 0 01-14.93 4M4 20v-4h4" />
+                    </svg>
+                    <span>复位</span>
+                </button>
+
+                <button id="btn-fullscreen" class="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-[11px] text-white/90 transition active:scale-95">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                    </svg>
+                    <span id="text-fullscreen">全屏</span>
+                </button>
+
+                <button id="btn-export" class="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-[11px] text-white font-medium transition active:scale-95">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0l-4-4m4 4l4-4M4 19h16" />
+                    </svg>
+                    <span>导出</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 极简隐藏/显示切换按钮（纯壁纸模式下仅保留此微小图标） -->
+        <button id="btn-toggle-ui" title="显示/隐藏控制面板" class="w-10 h-10 rounded-full bg-neutral-950/45 hover:bg-neutral-900/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white/70 hover:text-white shadow-lg transition active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
+            </svg>
+        </button>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+        // ============================================================
+        // 1. 4 套高阶科幻/魔幻主题配置（星云、极光、法阵、能量脉络与材质联动）
+        // ============================================================
+        const THEMES = {
+            obsidianGold: {
+                name: '黑曜鎏金',
+                nebulaDeep: 0x050508,
+                nebulaMid: 0x261b0e,
+                nebulaHigh: 0x8f6224,
+                auroraColor: 0xffb84d,
+                blueprintColor: 0xdcb468,
+                haloInner: 0xffc86b,
+                haloOuter: 0x6e4718,
+                arcaneColor: '#ffba42',
+                arcaneSecondary: '#ffe299',
+                sphereBase: '#111115',
+                sphereInlay: '#d9b56c',
+                sphereEmissive: '#ffaa33',
+                bandColor: 0xe0be78,
+                fresnelColor: 0xf7c56b,
+                ringPalette: [
+                    { base: '#1a191e', accent: '#e5c178', emissive: '#ffa033' },
+                    { base: '#c49d56', accent: '#fff0c4', emissive: '#ffc259' },
+                    { base: '#22232a', accent: '#d2a95f', emissive: '#ff9022' },
+                    { base: '#382f23', accent: '#efd496', emissive: '#ffba4d' }
+                ],
+                keyLight: 0xfff5e4,
+                rimLight1: 0xffba5c,
+                rimLight2: 0x7ba5d9,
+                centerLight: 0xffaa44,
+                starTint: 0xffe8bf,
+                midDustColor: 0xd9a857,
+                foreDustColor: 0xffe4a8,
+                dotColor: '#fbbf24'
+            },
+            celestialSilver: {
+                name: '苍穹秘银',
+                nebulaDeep: 0x040712,
+                nebulaMid: 0x111f3d,
+                nebulaHigh: 0x2d74b8,
+                auroraColor: 0x38e8ff,
+                blueprintColor: 0x8cc8ff,
+                haloInner: 0x6ce8ff,
+                haloOuter: 0x183f7a,
+                arcaneColor: '#38e8ff',
+                arcaneSecondary: '#bae6fd',
+                sphereBase: '#e8edf5',
+                sphereInlay: '#8ca0ba',
+                sphereEmissive: '#22d3ee',
+                bandColor: 0xe3ecf7,
+                fresnelColor: 0x5ce8ff,
+                ringPalette: [
+                    { base: '#d4deeb', accent: '#ffffff', emissive: '#38e8ff' },
+                    { base: '#1b2840', accent: '#d2e0f2', emissive: '#38bdf8' },
+                    { base: '#a5b7cf', accent: '#f2f8ff', emissive: '#67e8f9' },
+                    { base: '#25354f', accent: '#e5effa', emissive: '#22d3ee' }
+                ],
+                keyLight: 0xf2f8ff,
+                rimLight1: 0x5be7ff,
+                rimLight2: 0xa5b4fc,
+                centerLight: 0x38bdf8,
+                starTint: 0xdbeafe,
+                midDustColor: 0x60a5fa,
+                foreDustColor: 0xcffafe,
+                dotColor: '#38bdf8'
+            },
+            arcaneEmerald: {
+                name: '秘境翡翠',
+                nebulaDeep: 0x040807,
+                nebulaMid: 0x0f261e,
+                nebulaHigh: 0x1c7559,
+                auroraColor: 0x34f5b8,
+                blueprintColor: 0x6ee7b7,
+                haloInner: 0x34d399,
+                haloOuter: 0x0f4c3a,
+                arcaneColor: '#22f2a6',
+                arcaneSecondary: '#a7f3d0',
+                sphereBase: '#13211c',
+                sphereInlay: '#c9975b',
+                sphereEmissive: '#10b981',
+                bandColor: 0xd4a366,
+                fresnelColor: 0x34f5b8,
+                ringPalette: [
+                    { base: '#4a3523', accent: '#e3b074', emissive: '#22f2a6' },
+                    { base: '#1a2923', accent: '#cfa063', emissive: '#34d399' },
+                    { base: '#6e4e31', accent: '#f0c892', emissive: '#10b981' },
+                    { base: '#24302a', accent: '#d9a76a', emissive: '#5eead4' }
+                ],
+                keyLight: 0xf4fff8,
+                rimLight1: 0x34f5b8,
+                rimLight2: 0xe6a85c,
+                centerLight: 0x10b981,
+                starTint: 0xd1fae5,
+                midDustColor: 0x34d399,
+                foreDustColor: 0xa7f3d0,
+                dotColor: '#34d399'
+            },
+            voidAmethyst: {
+                name: '虚空紫晶',
+                nebulaDeep: 0x06040d,
+                nebulaMid: 0x221038,
+                nebulaHigh: 0x73268c,
+                auroraColor: 0xe879f9,
+                blueprintColor: 0xd8b4fe,
+                haloInner: 0xc084fc,
+                haloOuter: 0x4c1d95,
+                arcaneColor: '#d946ef',
+                arcaneSecondary: '#f0abfc',
+                sphereBase: '#161124',
+                sphereInlay: '#c49cb8',
+                sphereEmissive: '#d946ef',
+                bandColor: 0xd1a7c4,
+                fresnelColor: 0xe879f9,
+                ringPalette: [
+                    { base: '#241b36', accent: '#e0b8d4', emissive: '#e879f9' },
+                    { base: '#181326', accent: '#b894c4', emissive: '#a855f7' },
+                    { base: '#33244a', accent: '#f0cbe4', emissive: '#f472b6' },
+                    { base: '#201830', accent: '#c9a3d4', emissive: '#c084fc' }
+                ],
+                keyLight: 0xfaf0ff,
+                rimLight1: 0xe879f9,
+                rimLight2: 0x818cf8,
+                centerLight: 0xc084fc,
+                starTint: 0xf5d0fe,
+                midDustColor: 0xc084fc,
+                foreDustColor: 0xf5d0fe,
+                dotColor: '#e879f9'
+            }
+        };
+
+        // ============================================================
+        // 2. 全局状态与对象引用
+        // ============================================================
+        const state = {
+            themeKey: 'obsidianGold',
+            ringCount: 6,
+            speed: 1.0,
+            bloomStrength: 0.48,
+            bgDensity: 1.0,
+            arcaneIntensity: 1.0,
+            isPaused: false,
+            uiVisible: true
+        };
+
+        let scene, camera, renderer, controls;
+        let composer, bloomPass;
+        let clock;
+
+        // 背景系统对象
+        let nebulaMesh, nebulaUniforms;
+        let blueprintGroup, blueprintMaterials = [];
+        let haloGroup, haloInnerSprite, haloOuterSprite;
+        let starField, starUniforms;
+        let midDustSystem, foreDustSystem;
+
+        // 神圣几何全息法阵对象
+        let sigilGroup, sigilLayers = [];
+
+        // 中心球体与秘境核心对象
+        let centralGroup, sphereMesh, sphereMat, fresnelMesh;
+        let energyShieldMesh, energyShieldUniforms;
+        let polarCrystals = [], polarMiniRings = [];
+        let bandMeshes = [], crystalNodes = [];
+
+        // 圆环与科幻/神秘构件对象
+        let ringsGroup, ringItems = [], orbitalBuoys = [];
+        let ringHoloMaterials = [], ringPulseUniforms = [];
+        let outermostRadius = 5.4;
+
+        // 灯光对象
+        let keyLight, rimLight1, rimLight2, centerLight;
+
+        // 显存贴图缓存
+        let activeSphereTextures = null;
+        let activeRingTextureSets = [];
+        let activeHoloTextures = [];
+        let idealCameraDist = 14.2;
+
+        const SPHERE_RADIUS = 1.32;
+
+        // ============================================================
+        // 3. 棚拍级虚拟柔光箱环境贴图 (PMREMGenerator)
+        // ============================================================
+        function createStudioEnvironment(renderer) {
+            const pmremGenerator = new THREE.PMREMGenerator(renderer);
+            pmremGenerator.compileEquirectangularShader();
+
+            const envScene = new THREE.Scene();
+            envScene.background = new THREE.Color(0x06070a);
+
+            const addLightPanel = (w, h, color, pos, lookAtPos = [0, 0, 0]) => {
+                const geo = new THREE.PlaneGeometry(w, h);
+                const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(...pos);
+                mesh.lookAt(...lookAtPos);
+                envScene.add(mesh);
+            };
+
+            // 顶部主柔光箱（赋予金属 45° 倒角清晰高光）
+            addLightPanel(18, 6, new THREE.Color(2.7, 2.6, 2.4), [0, 12, 2]);
+            // 左侧暖色柔光灯板
+            addLightPanel(10, 14, new THREE.Color(2.3, 1.95, 1.55), [-12, 4, 6]);
+            // 右侧冷色轮廓灯带
+            addLightPanel(8, 14, new THREE.Color(1.25, 1.85, 2.7), [12, 2, -4]);
+            // 背面环形反光条
+            addLightPanel(20, 2.2, new THREE.Color(1.45, 1.55, 1.85), [0, -2, -14]);
+            // 底部柔和漫反射补光
+            addLightPanel(16, 16, new THREE.Color(0.35, 0.38, 0.45), [0, -12, 0]);
+
+            const envRT = pmremGenerator.fromScene(envScene, 0.035);
+            pmremGenerator.dispose();
+
+            envScene.traverse((obj) => {
+                if (obj.geometry) obj.geometry.dispose();
+                if (obj.material) obj.material.dispose();
+            });
+
+            return envRT.texture;
+        }
+
+        // ============================================================
+        // 4. 多层次深空背景系统（星云穹顶 + 天文蓝图 + 背光光晕 + 三层粒子）
+        // ============================================================
+        function createSoftGlowTexture(innerAlpha = 1.0, midStop = 0.32) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            grad.addColorStop(0, `rgba(255,255,255,${innerAlpha})`);
+            grad.addColorStop(midStop, `rgba(255,255,255,${innerAlpha * 0.42})`);
+            grad.addColorStop(0.7, `rgba(255,255,255,${innerAlpha * 0.08})`);
+            grad.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 128, 128);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        /**
+         * 4.1 自定义 GLSL 深空星云与秘境极光穹顶（FBM 噪声 + 柔和银河带 + 流动宇宙极光丝带 + 防色带颗粒）
+         */
+        function buildNebulaSkyDome(theme) {
+            const geo = new THREE.SphereGeometry(68, 48, 32);
+            nebulaUniforms = {
+                uTime: { value: 0 },
+                uColorDeep: { value: new THREE.Color(theme.nebulaDeep) },
+                uColorMid: { value: new THREE.Color(theme.nebulaMid) },
+                uColorHigh: { value: new THREE.Color(theme.nebulaHigh) },
+                uAuroraColor: { value: new THREE.Color(theme.auroraColor) },
+                uDensity: { value: state.bgDensity },
+                uArcane: { value: state.arcaneIntensity }
+            };
+
+            const mat = new THREE.ShaderMaterial({
+                uniforms: nebulaUniforms,
+                side: THREE.BackSide,
+                depthWrite: false,
+                vertexShader: `
+                    varying vec3 vWorldDir;
+                    void main() {
+                        vWorldDir = normalize(position);
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    uniform float uTime;
+                    uniform vec3 uColorDeep;
+                    uniform vec3 uColorMid;
+                    uniform vec3 uColorHigh;
+                    uniform vec3 uAuroraColor;
+                    uniform float uDensity;
+                    uniform float uArcane;
+                    varying vec3 vWorldDir;
+
+                    // 3D 值噪声与 FBM
+                    float hash(vec3 p) {
+                        p = fract(p * 0.3183099 + 0.1);
+                        p *= 17.0;
+                        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+                    }
+
+                    float noise(vec3 x) {
+                        vec3 i = floor(x);
+                        vec3 f = fract(x);
+                        f = f * f * (3.0 - 2.0 * f);
+                        return mix(
+                            mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
+                                mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                            mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+                                mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y),
+                            f.z
+                        );
+                    }
+
+                    float fbm(vec3 p) {
+                        float v = 0.0;
+                        float a = 0.52;
+                        for (int i = 0; i < 4; i++) {
+                            v += a * noise(p);
+                            p = p * 2.04 + vec3(13.1, 7.7, 5.3);
+                            a *= 0.48;
+                        }
+                        return v;
+                    }
+
+                    void main() {
+                        vec3 dir = normalize(vWorldDir);
+                        float t = uTime * 0.015;
+
+                        // 倾斜银河平面
+                        vec3 galDir = normalize(vec3(dir.x * 0.85 - dir.y * 0.52, dir.x * 0.52 + dir.y * 0.85, dir.z));
+                        float milkyBand = exp(-abs(galDir.y) * 3.4);
+
+                        // 双层流动星云云气
+                        float n1 = fbm(dir * 2.4 + vec3(t, -t * 0.6, t * 0.4));
+                        float n2 = fbm(dir * 4.6 - vec3(t * 0.8, t * 0.5, -t * 0.3) + n1 * 1.15);
+
+                        float cloud = smoothstep(0.26, 0.84, n1 * 0.6 + n2 * 0.45);
+                        float ridge = smoothstep(0.45, 0.92, n2) * (0.45 + milkyBand * 0.85);
+
+                        // 神秘宇宙极光丝带 (Aurora wisps)
+                        float wave = sin(dir.x * 5.2 + dir.z * 3.8 + uTime * 0.16 + n1 * 4.2);
+                        float ribbon = exp(-abs(dir.y * 2.6 + wave * 0.42) * 5.5);
+                        float auroraCurtain = ribbon * smoothstep(0.32, 0.85, n2) * (0.45 + 0.55 * sin(dir.x * 9.0 - uTime * 0.22));
+
+                        vec3 col = uColorDeep;
+                        col = mix(col, uColorMid, cloud * 0.85 * uDensity);
+                        col += uColorHigh * ridge * 0.55 * uDensity;
+                        col += uColorHigh * milkyBand * 0.14 * uDensity;
+                        col += uAuroraColor * auroraCurtain * 0.28 * uDensity * (0.4 + 0.6 * uArcane);
+
+                        // 极微弱胶片颗粒，消除深色渐变色带
+                        float grain = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.014;
+                        col += grain;
+
+                        gl_FragColor = vec4(max(col, 0.0), 1.0);
+                    }
+                `
+            });
+
+            nebulaMesh = new THREE.Mesh(geo, mat);
+            scene.add(nebulaMesh);
+        }
+
+        /**
+         * 4.2 远景微弱天文星图穹顶（Celestial Blueprint）
+         */
+        function buildCelestialBlueprint(theme) {
+            blueprintGroup = new THREE.Group();
+            blueprintMaterials = [];
+            const R = 36;
+
+            const makeCircle = (radius, segs, dashed, opacity) => {
+                const pts = [];
+                for (let i = 0; i <= segs; i++) {
+                    const a = (i / segs) * Math.PI * 2;
+                    pts.push(new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius));
+                }
+                const geo = new THREE.BufferGeometry().setFromPoints(pts);
+                let mat;
+                if (dashed) {
+                    mat = new THREE.LineDashedMaterial({
+                        color: theme.blueprintColor,
+                        dashSize: 1.1,
+                        gapSize: 0.9,
+                        transparent: true,
+                        opacity,
+                        blending: THREE.AdditiveBlending,
+                        depthWrite: false
+                    });
+                } else {
+                    mat = new THREE.LineBasicMaterial({
+                        color: theme.blueprintColor,
+                        transparent: true,
+                        opacity,
+                        blending: THREE.AdditiveBlending,
+                        depthWrite: false
+                    });
+                }
+                mat.userData.baseOpacity = opacity;
+                blueprintMaterials.push(mat);
+
+                const line = new THREE.Line(geo, mat);
+                if (dashed) line.computeLineDistances();
+                return line;
+            };
+
+            // 经线大圆（6 条均分）
+            for (let i = 0; i < 6; i++) {
+                const mer = makeCircle(R, 128, i % 2 === 1, 0.075);
+                mer.rotation.z = Math.PI / 2;
+                mer.rotation.y = (i / 6) * Math.PI;
+                blueprintGroup.add(mer);
+            }
+
+            // 纬线圆弧（赤道 + 南北回归线 + 高纬圈）
+            [-0.55, -0.28, 0, 0.28, 0.55].forEach((latRatio) => {
+                const phi = latRatio * (Math.PI / 2);
+                const rLat = Math.cos(phi) * R;
+                const yLat = Math.sin(phi) * R;
+                const isEq = latRatio === 0;
+                const latLine = makeCircle(rLat, 128, !isEq, isEq ? 0.11 : 0.065);
+                latLine.position.y = yLat;
+                blueprintGroup.add(latLine);
+            });
+
+            // 黄道倾斜大圆 + 刻度短线与微弱十字准星
+            const ecliptic = makeCircle(R * 0.995, 144, false, 0.095);
+            ecliptic.rotation.x = 0.41; // ~23.5° 黄赤交角
+            blueprintGroup.add(ecliptic);
+
+            const tickPts = [];
+            for (let i = 0; i < 72; i++) {
+                const a = (i / 72) * Math.PI * 2;
+                const isMajor = i % 6 === 0;
+                const h = isMajor ? 1.4 : 0.65;
+                const x = Math.cos(a) * R;
+                const z = Math.sin(a) * R;
+                tickPts.push(new THREE.Vector3(x, -h, z), new THREE.Vector3(x, h, z));
+
+                // 主方位微弱十字准星
+                if (i % 18 === 0) {
+                    const tx = -Math.sin(a) * 1.4;
+                    const tz = Math.cos(a) * 1.4;
+                    tickPts.push(new THREE.Vector3(x - tx, 0, z - tz), new THREE.Vector3(x + tx, 0, z + tz));
+                }
+            }
+            const tickGeo = new THREE.BufferGeometry().setFromPoints(tickPts);
+            const tickMat = new THREE.LineBasicMaterial({
+                color: theme.blueprintColor,
+                transparent: true,
+                opacity: 0.11,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            tickMat.userData.baseOpacity = 0.11;
+            blueprintMaterials.push(tickMat);
+            blueprintGroup.add(new THREE.LineSegments(tickGeo, tickMat));
+
+            blueprintGroup.rotation.z = 0.18;
+            scene.add(blueprintGroup);
+        }
+
+        /**
+         * 4.3 中心背光散射光晕（Volumetric Backlight Halo）
+         */
+        function buildVolumetricHalo(theme) {
+            haloGroup = new THREE.Group();
+            const glowTex = createSoftGlowTexture(1.0, 0.25);
+
+            const innerMat = new THREE.SpriteMaterial({
+                map: glowTex,
+                color: theme.haloInner,
+                transparent: true,
+                opacity: 0.36,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            haloInnerSprite = new THREE.Sprite(innerMat);
+            haloInnerSprite.scale.set(9.5, 9.5, 1);
+
+            const outerMat = new THREE.SpriteMaterial({
+                map: glowTex,
+                color: theme.haloOuter,
+                transparent: true,
+                opacity: 0.44,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            haloOuterSprite = new THREE.Sprite(outerMat);
+            haloOuterSprite.scale.set(20.0, 20.0, 1);
+
+            haloGroup.add(haloOuterSprite);
+            haloGroup.add(haloInnerSprite);
+            scene.add(haloGroup);
+        }
+
+        /**
+         * 4.4 三层景深粒子系统（远景闪烁星辰 + 中景散景星尘 + 前景微光尘埃）
+         */
+        function buildThreeLayerParticles(theme) {
+            // 1) 远景微闪烁星辰 (1600 颗，自定义 Shader 实现不同色温与轻柔闪烁)
+            const starCount = 1600;
+            const starPos = new Float32Array(starCount * 3);
+            const starSizes = new Float32Array(starCount);
+            const starPhases = new Float32Array(starCount);
+            const starTemps = new Float32Array(starCount * 3);
+
+            const tempPalette = [
+                new THREE.Color(0xffffff),
+                new THREE.Color(0xcce6ff),
+                new THREE.Color(0xffe7c2),
+                new THREE.Color(0xbad4ff)
+            ];
+
+            for (let i = 0; i < starCount; i++) {
+                const r = 42 + Math.random() * 18;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                starPos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+                starPos[i * 3 + 2] = r * Math.cos(phi);
+
+                starSizes[i] = 1.2 + Math.pow(Math.random(), 2.6) * 4.2;
+                starPhases[i] = Math.random() * Math.PI * 2;
+
+                const c = tempPalette[i % tempPalette.length];
+                starTemps[i * 3] = c.r;
+                starTemps[i * 3 + 1] = c.g;
+                starTemps[i * 3 + 2] = c.b;
+            }
+
+            const starGeo = new THREE.BufferGeometry();
+            starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+            starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSizes, 1));
+            starGeo.setAttribute('aPhase', new THREE.BufferAttribute(starPhases, 1));
+            starGeo.setAttribute('aColor', new THREE.BufferAttribute(starTemps, 3));
+
+            starUniforms = {
+                uTime: { value: 0 },
+                uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+                uTint: { value: new THREE.Color(theme.starTint) },
+                uDensity: { value: state.bgDensity }
+            };
+
+            const starMat = new THREE.ShaderMaterial({
+                uniforms: starUniforms,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                vertexShader: `
+                    attribute float aSize;
+                    attribute float aPhase;
+                    attribute vec3 aColor;
+                    uniform float uTime;
+                    uniform float uPixelRatio;
+                    varying vec3 vColor;
+                    varying float vTwinkle;
+                    void main() {
+                        vColor = aColor;
+                        vTwinkle = 0.55 + 0.45 * sin(uTime * 1.4 + aPhase * 6.2831);
+                        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                        gl_PointSize = aSize * uPixelRatio * (56.0 / max(-mvPos.z, 1.0));
+                        gl_Position = projectionMatrix * mvPos;
+                    }
+                `,
+                fragmentShader: `
+                    uniform vec3 uTint;
+                    uniform float uDensity;
+                    varying vec3 vColor;
+                    varying float vTwinkle;
+                    void main() {
+                        float d = length(gl_PointCoord - vec2(0.5));
+                        if (d > 0.5) discard;
+                        float glow = pow(1.0 - d * 2.0, 2.2);
+                        vec3 col = mix(vColor, uTint, 0.35);
+                        gl_FragColor = vec4(col, glow * vTwinkle * 0.85 * min(uDensity, 1.3));
+                    }
+                `
+            });
+
+            starField = new THREE.Points(starGeo, starMat);
+            scene.add(starField);
+
+            // 2) 中景星尘星云团（柔和散景光斑粒子）
+            const midCount = 160;
+            const midPos = new Float32Array(midCount * 3);
+            for (let i = 0; i < midCount; i++) {
+                const r = 15 + Math.random() * 18;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                midPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                midPos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+                midPos[i * 3 + 2] = r * Math.cos(phi);
+            }
+            const midGeo = new THREE.BufferGeometry();
+            midGeo.setAttribute('position', new THREE.BufferAttribute(midPos, 3));
+            const midMat = new THREE.PointsMaterial({
+                color: theme.midDustColor,
+                map: createSoftGlowTexture(0.9, 0.22),
+                size: 1.45,
+                transparent: true,
+                opacity: 0.16,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            midDustSystem = new THREE.Points(midGeo, midMat);
+            scene.add(midDustSystem);
+
+            // 3) 前景微光漂浮尘埃（缓慢游弋在圆环四周）
+            const foreCount = 150;
+            const forePos = new Float32Array(foreCount * 3);
+            for (let i = 0; i < foreCount; i++) {
+                const r = 4.5 + Math.random() * 9.5;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                forePos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                forePos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+                forePos[i * 3 + 2] = r * Math.cos(phi);
+            }
+            const foreGeo = new THREE.BufferGeometry();
+            foreGeo.setAttribute('position', new THREE.BufferAttribute(forePos, 3));
+            const foreMat = new THREE.PointsMaterial({
+                color: theme.foreDustColor,
+                map: createSoftGlowTexture(1.0, 0.35),
+                size: 0.16,
+                transparent: true,
+                opacity: 0.52,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            foreDustSystem = new THREE.Points(foreGeo, foreMat);
+            scene.add(foreDustSystem);
+        }
+
+        // ============================================================
+        // 4.5 神圣几何全息法阵（Arcane Sacred Geometry Sigil）
+        // ============================================================
+        function createSigilLayerTexture(layerIndex) {
+            const S = 1024;
+            const cx = S / 2, cy = S / 2;
+            const canvas = document.createElement('canvas');
+            canvas.width = S;
+            canvas.height = S;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, S, S);
+
+            ctx.strokeStyle = '#ffffff';
+            ctx.fillStyle = '#ffffff';
+            ctx.lineCap = 'round';
+
+            const drawPolygon = (r, sides, rotOffset = 0, lw = 2.0, alpha = 0.8) => {
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.lineWidth = lw;
+                ctx.beginPath();
+                for (let i = 0; i <= sides; i++) {
+                    const a = rotOffset + (i / sides) * Math.PI * 2;
+                    const x = cx + Math.cos(a) * r;
+                    const y = cy + Math.sin(a) * r;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+                ctx.restore();
+            };
+
+            if (layerIndex === 0) {
+                // 外层：同心精密刻度环 + 十二角星连线 + 神秘星界符文阵列
+                [482, 464, 412, 396].forEach((r, idx) => {
+                    ctx.save();
+                    ctx.globalAlpha = idx % 2 === 0 ? 0.72 : 0.38;
+                    ctx.lineWidth = idx === 0 ? 2.8 : 1.5;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                });
+
+                // 十二角星（3 个交错正方形）
+                for (let k = 0; k < 3; k++) {
+                    drawPolygon(412, 4, (k * Math.PI) / 6, 1.8, 0.45);
+                }
+
+                // 精密刻度与星界符文
+                const runes = ['☉', '☽', '☿', '♀', '♂', '♃', '♄', '♅', '♆', '♇', '♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓', '✦', '✧'];
+                for (let i = 0; i < 72; i++) {
+                    const a = (i / 72) * Math.PI * 2;
+                    const isMajor = i % 3 === 0;
+                    const r0 = 464;
+                    const r1 = isMajor ? 482 : 473;
+                    ctx.save();
+                    ctx.globalAlpha = isMajor ? 0.85 : 0.4;
+                    ctx.lineWidth = isMajor ? 2.2 : 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+                    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.save();
+                ctx.font = '500 26px Georgia, serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.globalAlpha = 0.78;
+                for (let i = 0; i < 24; i++) {
+                    const a = (i / 24) * Math.PI * 2;
+                    ctx.save();
+                    ctx.translate(cx + Math.cos(a) * 438, cy + Math.sin(a) * 438);
+                    ctx.rotate(a + Math.PI / 2);
+                    ctx.fillText(runes[i % runes.length], 0, 0);
+                    ctx.restore();
+                }
+                ctx.restore();
+
+            } else if (layerIndex === 1) {
+                // 中层：神圣六芒星 + 炼金几何圆环 + 科幻 HUD 弧段
+                [356, 332, 238].forEach((r, idx) => {
+                    ctx.save();
+                    ctx.globalAlpha = idx === 1 ? 0.35 : 0.65;
+                    ctx.lineWidth = idx === 0 ? 2.5 : 1.6;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                });
+
+                // 六芒星（双正反三角形）
+                drawPolygon(332, 3, -Math.PI / 2, 2.4, 0.72);
+                drawPolygon(332, 3, Math.PI / 2, 2.4, 0.72);
+
+                // 六顶点小法阵节点
+                for (let i = 0; i < 6; i++) {
+                    const a = -Math.PI / 2 + (i / 6) * Math.PI * 2;
+                    const nx = cx + Math.cos(a) * 332;
+                    const ny = cy + Math.sin(a) * 332;
+                    ctx.save();
+                    ctx.globalAlpha = 0.85;
+                    ctx.lineWidth = 2.0;
+                    ctx.beginPath();
+                    ctx.arc(nx, ny, 22, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.arc(nx, ny, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // 科幻 HUD 分段能量弧
+                for (let i = 0; i < 6; i++) {
+                    const a0 = (i / 6) * Math.PI * 2 + 0.14;
+                    const a1 = a0 + 0.68;
+                    ctx.save();
+                    ctx.globalAlpha = 0.55;
+                    ctx.lineWidth = 6.0;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 344, a0, a1);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+            } else {
+                // 内层：星象径向光束 + 呼吸扫描波纹
+                const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, 300);
+                grad.addColorStop(0, 'rgba(255,255,255,0.22)');
+                grad.addColorStop(0.55, 'rgba(255,255,255,0.06)');
+                grad.addColorStop(1, 'rgba(255,255,255,0)');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, S, S);
+
+                ctx.strokeStyle = '#ffffff';
+                [210, 152, 96].forEach((r, idx) => {
+                    ctx.save();
+                    ctx.setLineDash(idx === 1 ? [10, 10] : []);
+                    ctx.globalAlpha = 0.55;
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                });
+
+                for (let i = 0; i < 12; i++) {
+                    const a = (i / 12) * Math.PI * 2;
+                    ctx.save();
+                    ctx.globalAlpha = i % 2 === 0 ? 0.35 : 0.16;
+                    ctx.lineWidth = 1.4;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + Math.cos(a) * 96, cy + Math.sin(a) * 96);
+                    ctx.lineTo(cx + Math.cos(a) * 280, cy + Math.sin(a) * 280);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            return tex;
+        }
+
+        function buildSacredSigil(theme) {
+            sigilGroup = new THREE.Group();
+            sigilLayers = [];
+
+            const specs = [
+                { size: 17.5, zOff: -0.35, speed: 0.045, baseOpacity: 0.30, useSecondary: false },
+                { size: 14.2, zOff: 0.0, speed: -0.068, baseOpacity: 0.38, useSecondary: true },
+                { size: 10.8, zOff: 0.35, speed: 0.095, baseOpacity: 0.32, useSecondary: false }
+            ];
+
+            specs.forEach((sp, idx) => {
+                const tex = createSigilLayerTexture(idx);
+                const mat = new THREE.MeshBasicMaterial({
+                    map: tex,
+                    color: new THREE.Color(sp.useSecondary ? theme.arcaneSecondary : theme.arcaneColor),
+                    transparent: true,
+                    opacity: sp.baseOpacity * state.arcaneIntensity,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false,
+                    side: THREE.DoubleSide
+                });
+                const mesh = new THREE.Mesh(new THREE.PlaneGeometry(sp.size, sp.size), mat);
+                mesh.position.z = sp.zOff;
+                sigilGroup.add(mesh);
+
+                sigilLayers.push({
+                    mesh,
+                    mat,
+                    speed: sp.speed,
+                    baseOpacity: sp.baseOpacity,
+                    useSecondary: sp.useSecondary
+                });
+            });
+
+            scene.add(sigilGroup);
+        }
+
+        // ============================================================
+        // 5. 高精球体五通道 PBR 纹理生成 (2048 x 1024)
+        // ============================================================
+        function createSpherePBRTextures(theme) {
+            const W = 2048, H = 1024;
+            const makeCanvas = () => {
+                const c = document.createElement('canvas');
+                c.width = W;
+                c.height = H;
+                return { c, ctx: c.getContext('2d') };
+            };
+
+            const albedo = makeCanvas();
+            const bump = makeCanvas();
+            const rough = makeCanvas();
+            const metal = makeCanvas();
+            const emissive = makeCanvas();
+
+            albedo.ctx.fillStyle = theme.sphereBase;
+            albedo.ctx.fillRect(0, 0, W, H);
+
+            bump.ctx.fillStyle = '#808080';
+            bump.ctx.fillRect(0, 0, W, H);
+
+            rough.ctx.fillStyle = '#707070';
+            rough.ctx.fillRect(0, 0, W, H);
+
+            metal.ctx.fillStyle = '#181818';
+            metal.ctx.fillRect(0, 0, W, H);
+
+            emissive.ctx.fillStyle = '#000000';
+            emissive.ctx.fillRect(0, 0, W, H);
+
+            // 细腻拉丝微颗粒
+            for (let i = 0; i < 600; i++) {
+                const y = Math.random() * H;
+                const a = 0.018 + Math.random() * 0.03;
+                albedo.ctx.fillStyle = `rgba(255,255,255,${a * 0.5})`;
+                albedo.ctx.fillRect(0, y, W, 1);
+                bump.ctx.fillStyle = i % 2 === 0 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+                bump.ctx.fillRect(0, y, W, 1);
+            }
+
+            // 精密经纬装甲接缝与金属镶线
+            const latLines = [0.16, 0.30, 0.42, 0.50, 0.58, 0.70, 0.84];
+            latLines.forEach((ratio, idx) => {
+                const y = ratio * H;
+                const isMain = idx === 3 || idx === 1 || idx === 5;
+                const grooveW = isMain ? 7 : 3;
+
+                bump.ctx.fillStyle = '#181818';
+                bump.ctx.fillRect(0, y - grooveW / 2, W, grooveW);
+                albedo.ctx.fillStyle = '#08080b';
+                albedo.ctx.fillRect(0, y - grooveW / 2, W, grooveW);
+
+                const inlayOffset = grooveW / 2 + 2.5;
+                [-inlayOffset, inlayOffset].forEach((off) => {
+                    albedo.ctx.fillStyle = theme.sphereInlay;
+                    albedo.ctx.fillRect(0, y + off - 1.2, W, 2.4);
+                    bump.ctx.fillStyle = '#dcdcdc';
+                    bump.ctx.fillRect(0, y + off - 1.2, W, 2.4);
+                    metal.ctx.fillStyle = '#ffffff';
+                    metal.ctx.fillRect(0, y + off - 1.5, W, 3);
+                    rough.ctx.fillStyle = '#202020';
+                    rough.ctx.fillRect(0, y + off - 1.5, W, 3);
+                });
+
+                if (isMain) {
+                    emissive.ctx.fillStyle = theme.sphereEmissive;
+                    emissive.ctx.fillRect(0, y - 1.2, W, 2.4);
+                }
+            });
+
+            const lonCount = 16;
+            for (let i = 0; i < lonCount; i++) {
+                const x = (i / lonCount) * W;
+                bump.ctx.fillStyle = '#202020';
+                bump.ctx.fillRect(x - 2, H * 0.16, 4, H * 0.68);
+                albedo.ctx.fillStyle = theme.sphereInlay;
+                albedo.ctx.fillRect(x - 1, H * 0.16, 2, H * 0.68);
+                metal.ctx.fillStyle = '#f0f0f0';
+                metal.ctx.fillRect(x - 1.5, H * 0.16, 3, H * 0.68);
+                rough.ctx.fillStyle = '#242424';
+                rough.ctx.fillRect(x - 1.5, H * 0.16, 3, H * 0.68);
+
+                if (i % 2 === 0) {
+                    emissive.ctx.fillStyle = theme.sphereEmissive;
+                    emissive.ctx.fillRect(x - 0.8, H * 0.30, 1.6, H * 0.40);
+                }
+            }
+
+            // 赤道精密天文刻度
+            const eqY = H * 0.5;
+            for (let i = 0; i < 128; i++) {
+                const x = (i / 128) * W;
+                const tickH = i % 8 === 0 ? 22 : (i % 4 === 0 ? 14 : 7);
+                albedo.ctx.fillStyle = theme.sphereInlay;
+                albedo.ctx.fillRect(x - 0.8, eqY - 38 - tickH, 1.6, tickH);
+                albedo.ctx.fillRect(x - 0.8, eqY + 38, 1.6, tickH);
+                bump.ctx.fillStyle = '#e4e4e4';
+                bump.ctx.fillRect(x - 0.8, eqY - 38 - tickH, 1.6, tickH);
+                bump.ctx.fillRect(x - 0.8, eqY + 38, 1.6, tickH);
+                metal.ctx.fillStyle = '#ffffff';
+                metal.ctx.fillRect(x - 1, eqY - 38 - tickH, 2, tickH);
+                metal.ctx.fillRect(x - 1, eqY + 38, 2, tickH);
+                rough.ctx.fillStyle = '#222222';
+                rough.ctx.fillRect(x - 1, eqY - 38 - tickH, 2, tickH);
+                rough.ctx.fillRect(x - 1, eqY + 38, 2, tickH);
+            }
+
+            // 中纬度同心天文星图徽记
+            const drawConstellationBand = (bandY) => {
+                for (let i = 0; i < 8; i++) {
+                    const cx = ((i + 0.5) / 8) * W;
+                    const r = 34;
+                    [albedo.ctx, bump.ctx, metal.ctx, rough.ctx].forEach((ctx, idx) => {
+                        ctx.beginPath();
+                        ctx.arc(cx, bandY, r, 0, Math.PI * 2);
+                        ctx.lineWidth = 2.5;
+                        ctx.strokeStyle = idx === 0 ? theme.sphereInlay : (idx === 3 ? '#222222' : '#eaeaea');
+                        ctx.stroke();
+
+                        ctx.beginPath();
+                        ctx.arc(cx, bandY, r * 0.52, 0, Math.PI * 2);
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+                    });
+
+                    emissive.ctx.beginPath();
+                    emissive.ctx.arc(cx, bandY, 5.5, 0, Math.PI * 2);
+                    emissive.ctx.fillStyle = theme.sphereEmissive;
+                    emissive.ctx.fill();
+                }
+            };
+            drawConstellationBand(H * 0.36);
+            drawConstellationBand(H * 0.64);
+
+            const toTex = (canvas, isSRGB = false) => {
+                const tex = new THREE.CanvasTexture(canvas);
+                tex.wrapS = THREE.RepeatWrapping;
+                tex.wrapT = THREE.ClampToEdgeWrapping;
+                tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+                if (isSRGB) tex.colorSpace = THREE.SRGBColorSpace;
+                return tex;
+            };
+
+            return {
+                map: toTex(albedo.c, true),
+                bumpMap: toTex(bump.c, false),
+                roughnessMap: toTex(rough.c, false),
+                metalnessMap: toTex(metal.c, false),
+                emissiveMap: toTex(emissive.c, true)
+            };
+        }
+
+        // ============================================================
+        // 6. 四种精密圆环无缝雕刻 PBR 纹理生成 (2048 x 256)
+        // ============================================================
+        function createRingPatternSet(styleIndex, palette, maxAniso) {
+            const W = 2048, H = 256;
+            const makeCanvas = () => {
+                const c = document.createElement('canvas');
+                c.width = W;
+                c.height = H;
+                return { c, ctx: c.getContext('2d') };
+            };
+
+            const albedo = makeCanvas();
+            const bump = makeCanvas();
+            const rough = makeCanvas();
+            const metal = makeCanvas();
+            const emissive = makeCanvas();
+
+            albedo.ctx.fillStyle = palette.base;
+            albedo.ctx.fillRect(0, 0, W, H);
+            bump.ctx.fillStyle = '#808080';
+            bump.ctx.fillRect(0, 0, W, H);
+            rough.ctx.fillStyle = '#505050';
+            rough.ctx.fillRect(0, 0, W, H);
+            metal.ctx.fillStyle = '#eaeaea';
+            metal.ctx.fillRect(0, 0, W, H);
+            emissive.ctx.fillStyle = '#000000';
+            emissive.ctx.fillRect(0, 0, W, H);
+
+            // 沿圆周拉丝金属质感
+            for (let i = 0; i < 200; i++) {
+                const y = Math.random() * H;
+                const a = 0.024 + Math.random() * 0.036;
+                albedo.ctx.fillStyle = i % 2 === 0 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+                albedo.ctx.fillRect(0, y, W, 1);
+                bump.ctx.fillStyle = i % 2 === 0 ? `rgba(255,255,255,${a * 1.3})` : `rgba(0,0,0,${a * 1.3})`;
+                bump.ctx.fillRect(0, y, W, 1);
+            }
+
+            // 边缘镜面抛光倒角亮边
+            const drawEdgeTrim = (yPos, h) => {
+                albedo.ctx.fillStyle = palette.accent;
+                albedo.ctx.fillRect(0, yPos, W, h);
+                rough.ctx.fillStyle = '#181818';
+                rough.ctx.fillRect(0, yPos, W, h);
+                metal.ctx.fillStyle = '#ffffff';
+                metal.ctx.fillRect(0, yPos, W, h);
+                bump.ctx.fillStyle = '#bebebe';
+                bump.ctx.fillRect(0, yPos, W, h);
+            };
+            drawEdgeTrim(0, 14);
+            drawEdgeTrim(H - 14, 14);
+
+            const strokeAll = (drawFn, { lineW = 3, isGroove = false, glow = false } = {}) => {
+                albedo.ctx.save();
+                albedo.ctx.lineWidth = lineW;
+                albedo.ctx.strokeStyle = isGroove ? '#08080a' : palette.accent;
+                albedo.ctx.beginPath();
+                drawFn(albedo.ctx);
+                albedo.ctx.stroke();
+                albedo.ctx.restore();
+
+                bump.ctx.save();
+                bump.ctx.lineWidth = lineW;
+                bump.ctx.strokeStyle = isGroove ? '#141414' : '#ececec';
+                bump.ctx.beginPath();
+                drawFn(bump.ctx);
+                bump.ctx.stroke();
+                bump.ctx.restore();
+
+                rough.ctx.save();
+                rough.ctx.lineWidth = lineW;
+                rough.ctx.strokeStyle = isGroove ? '#999999' : '#1a1a1a';
+                rough.ctx.beginPath();
+                drawFn(rough.ctx);
+                rough.ctx.stroke();
+                rough.ctx.restore();
+
+                if (glow) {
+                    emissive.ctx.save();
+                    emissive.ctx.lineWidth = Math.max(1.8, lineW * 0.75);
+                    emissive.ctx.strokeStyle = palette.emissive;
+                    emissive.ctx.beginPath();
+                    drawFn(emissive.ctx);
+                    emissive.ctx.stroke();
+                    emissive.ctx.restore();
+                }
+            };
+
+            if (styleIndex === 0) {
+                // 1) 精密星盘角度刻度与罗马数字
+                const romans = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+                strokeAll((ctx) => {
+                    ctx.moveTo(0, 30); ctx.lineTo(W, 30);
+                    ctx.moveTo(0, H - 30); ctx.lineTo(W, H - 30);
+                }, { lineW: 2.5, isGroove: true });
+
+                const ticks = 144;
+                for (let i = 0; i < ticks; i++) {
+                    const x = (i / ticks) * W;
+                    const isMajor = i % 12 === 0;
+                    const isMid = i % 3 === 0;
+                    const len = isMajor ? 46 : (isMid ? 28 : 15);
+                    strokeAll((ctx) => {
+                        ctx.moveTo(x, 32); ctx.lineTo(x, 32 + len);
+                        ctx.moveTo(x, H - 32); ctx.lineTo(x, H - 32 - len);
+                    }, { lineW: isMajor ? 3.2 : 1.5, isGroove: !isMajor, glow: isMajor });
+                }
+
+                // 雕刻罗马数字
+                [albedo.ctx, bump.ctx, rough.ctx].forEach((ctx, idx) => {
+                    ctx.font = '600 30px Georgia, serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillStyle = idx === 0 ? palette.accent : (idx === 1 ? '#f0f0f0' : '#1a1a1a');
+                    for (let i = 0; i < 12; i++) {
+                        const x = ((i + 0.5) / 12) * W;
+                        ctx.fillText(romans[i], x, H * 0.5);
+                    }
+                });
+
+                strokeAll((ctx) => {
+                    ctx.moveTo(0, H * 0.5 - 24); ctx.lineTo(W, H * 0.5 - 24);
+                    ctx.moveTo(0, H * 0.5 + 24); ctx.lineTo(W, H * 0.5 + 24);
+                }, { lineW: 1.8, isGroove: true, glow: true });
+
+            } else if (styleIndex === 1) {
+                // 2) 装饰艺术（Art Deco）几何浮雕雕花
+                const segs = 32;
+                const step = W / segs;
+
+                strokeAll((ctx) => {
+                    for (let i = 0; i < segs; i++) {
+                        const x0 = i * step, xm = x0 + step * 0.5, x1 = x0 + step;
+                        ctx.moveTo(x0, H * 0.5);
+                        ctx.lineTo(xm, H * 0.16);
+                        ctx.lineTo(x1, H * 0.5);
+                        ctx.lineTo(xm, H * 0.84);
+                        ctx.closePath();
+                    }
+                }, { lineW: 3.2, isGroove: false });
+
+                strokeAll((ctx) => {
+                    for (let i = 0; i < segs; i++) {
+                        const x0 = i * step + step * 0.22;
+                        const xm = i * step + step * 0.5;
+                        const x1 = i * step + step * 0.78;
+                        ctx.moveTo(x0, H * 0.5);
+                        ctx.lineTo(xm, H * 0.30);
+                        ctx.lineTo(x1, H * 0.5);
+                        ctx.lineTo(xm, H * 0.70);
+                        ctx.closePath();
+                    }
+                }, { lineW: 2.0, isGroove: true, glow: true });
+
+                strokeAll((ctx) => {
+                    for (let x = 0; x <= W; x += 4) {
+                        const y = H * 0.5 + Math.sin((x / W) * Math.PI * 32) * 26;
+                        if (x === 0) ctx.moveTo(x, y);
+                        else ctx.lineTo(x, y);
+                    }
+                }, { lineW: 1.8, isGroove: false });
+
+            } else if (styleIndex === 2) {
+                // 3) 科幻精密机械装甲拼接与微电路槽
+                const panels = 16;
+                const pw = W / panels;
+
+                strokeAll((ctx) => {
+                    for (let i = 0; i < panels; i++) {
+                        const x = i * pw;
+                        ctx.moveTo(x, 16); ctx.lineTo(x, H - 16);
+                    }
+                }, { lineW: 5, isGroove: true });
+
+                for (let i = 0; i < panels; i++) {
+                    const x0 = i * pw + 18;
+                    const x1 = (i + 1) * pw - 18;
+                    strokeAll((ctx) => {
+                        ctx.moveTo(x0, H * 0.5);
+                        ctx.lineTo(x1, H * 0.5);
+                    }, { lineW: 5.5, isGroove: true, glow: true });
+
+                    for (let k = 0; k < 4; k++) {
+                        const hx = x0 + 12 + k * ((x1 - x0 - 24) / 3);
+                        [H * 0.26, H * 0.74].forEach((hy) => {
+                            bump.ctx.beginPath();
+                            bump.ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+                            bump.ctx.fillStyle = '#121212';
+                            bump.ctx.fill();
+                            albedo.ctx.beginPath();
+                            albedo.ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+                            albedo.ctx.fillStyle = '#09090b';
+                            albedo.ctx.fill();
+                        });
+                    }
+                }
+
+            } else {
+                // 4) 神秘星辰符文与星象连线
+                const units = 24;
+                const uw = W / units;
+
+                strokeAll((ctx) => {
+                    ctx.moveTo(0, H * 0.23); ctx.lineTo(W, H * 0.23);
+                    ctx.moveTo(0, H * 0.77); ctx.lineTo(W, H * 0.77);
+                }, { lineW: 2.0, isGroove: false });
+
+                for (let i = 0; i < units; i++) {
+                    const cx = (i + 0.5) * uw;
+                    const cy = H * 0.5;
+
+                    strokeAll((ctx) => {
+                        ctx.arc(cx, cy, 26, -Math.PI * 0.35, Math.PI * 0.35);
+                    }, { lineW: 2.4, isGroove: false });
+
+                    strokeAll((ctx) => {
+                        ctx.arc(cx, cy, 26, Math.PI * 0.65, Math.PI * 1.35);
+                    }, { lineW: 2.4, isGroove: false });
+
+                    emissive.ctx.beginPath();
+                    emissive.ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+                    emissive.ctx.fillStyle = palette.emissive;
+                    emissive.ctx.fill();
+
+                    albedo.ctx.beginPath();
+                    albedo.ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+                    albedo.ctx.fillStyle = palette.accent;
+                    albedo.ctx.fill();
+
+                    if (i % 2 === 0) {
+                        strokeAll((ctx) => {
+                            ctx.moveTo(cx + 10, cy);
+                            ctx.lineTo(cx + uw - 10, cy);
+                        }, { lineW: 1.6, isGroove: true, glow: true });
+                    }
+                }
+            }
+
+            const toTex = (canvas, isSRGB = false) => {
+                const tex = new THREE.CanvasTexture(canvas);
+                tex.wrapS = THREE.RepeatWrapping;
+                tex.wrapT = THREE.RepeatWrapping;
+                tex.anisotropy = maxAniso;
+                if (isSRGB) tex.colorSpace = THREE.SRGBColorSpace;
+                return tex;
+            };
+
+            return {
+                map: toTex(albedo.c, true),
+                bumpMap: toTex(bump.c, false),
+                roughnessMap: toTex(rough.c, false),
+                metalnessMap: toTex(metal.c, false),
+                emissiveMap: toTex(emissive.c, true)
+            };
+        }
+
+        function disposeTextureSet(set) {
+            if (!set) return;
+            Object.values(set).forEach((t) => {
+                if (t && t.dispose) t.dispose();
+            });
+        }
+
+        /**
+         * 生成圆环同平面「科幻 HUD / 神秘符文」全息投影环贴图
+         */
+        function createRingHoloTexture(styleIndex, colorHex, maxAniso) {
+            const W = 2048, H = 128;
+            const canvas = document.createElement('canvas');
+            canvas.width = W;
+            canvas.height = H;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, W, H);
+
+            ctx.strokeStyle = colorHex;
+            ctx.fillStyle = colorHex;
+
+            // 上下极细边界光丝
+            ctx.globalAlpha = 0.45;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 8); ctx.lineTo(W, 8);
+            ctx.moveTo(0, H - 8); ctx.lineTo(W, H - 8);
+            ctx.stroke();
+
+            if (styleIndex % 2 === 0) {
+                // 神秘星界符文阵列 + 几何菱形
+                const runes = ['✦', '☉', '☽', '✧', '◇', '⟁', '⊹', '✶'];
+                ctx.font = '600 42px Georgia, serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.globalAlpha = 0.88;
+                const count = 32;
+                for (let i = 0; i < count; i++) {
+                    const x = ((i + 0.5) / count) * W;
+                    ctx.fillText(runes[i % runes.length], x, H * 0.5);
+                }
+            } else {
+                // 科幻 HUD 精密刻度与分段数据条
+                const ticks = 128;
+                for (let i = 0; i < ticks; i++) {
+                    const x = (i / ticks) * W;
+                    const isMajor = i % 8 === 0;
+                    ctx.globalAlpha = isMajor ? 0.9 : 0.45;
+                    ctx.lineWidth = isMajor ? 3 : 1.5;
+                    const h = isMajor ? 46 : 22;
+                    ctx.beginPath();
+                    ctx.moveTo(x, H * 0.5 - h / 2);
+                    ctx.lineTo(x, H * 0.5 + h / 2);
+                    ctx.stroke();
+                }
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.ClampToEdgeWrapping;
+            tex.anisotropy = maxAniso;
+            return tex;
+        }
+
+        // ============================================================
+        // 7. 4 种雕塑级厚实圆环截面几何体 (LatheGeometry)
+        // ============================================================
+        function createSculptedRingGeometry(rInner, rOuter, thickness, profileType, segments = 144) {
+            const h = thickness * 0.5;
+            const c = Math.min(thickness * 0.26, (rOuter - rInner) * 0.16);
+            const midR = (rInner + rOuter) * 0.5;
+            const stepW = (rOuter - rInner) * 0.18;
+            const recess = thickness * 0.15;
+
+            let pts = [];
+
+            if (profileType === 0) {
+                // 剖面 0: 45° 双倒角宽幅平带
+                pts = [
+                    new THREE.Vector2(rInner + c, -h),
+                    new THREE.Vector2(rOuter - c, -h),
+                    new THREE.Vector2(rOuter, -h + c),
+                    new THREE.Vector2(rOuter, h - c),
+                    new THREE.Vector2(rOuter - c, h),
+                    new THREE.Vector2(rInner + c, h),
+                    new THREE.Vector2(rInner, h - c),
+                    new THREE.Vector2(rInner, -h + c),
+                    new THREE.Vector2(rInner + c, -h)
+                ];
+            } else if (profileType === 1) {
+                // 剖面 1: 阶梯下沉凹槽双倒角
+                pts = [
+                    new THREE.Vector2(rInner + c, -h),
+                    new THREE.Vector2(midR - stepW, -h),
+                    new THREE.Vector2(midR - stepW + recess, -h + recess),
+                    new THREE.Vector2(midR + stepW - recess, -h + recess),
+                    new THREE.Vector2(midR + stepW, -h),
+                    new THREE.Vector2(rOuter - c, -h),
+                    new THREE.Vector2(rOuter, -h + c),
+                    new THREE.Vector2(rOuter, h - c),
+                    new THREE.Vector2(rOuter - c, h),
+                    new THREE.Vector2(midR + stepW, h),
+                    new THREE.Vector2(midR + stepW - recess, h - recess),
+                    new THREE.Vector2(midR - stepW + recess, h - recess),
+                    new THREE.Vector2(midR - stepW, h),
+                    new THREE.Vector2(rInner + c, h),
+                    new THREE.Vector2(rInner, h - c),
+                    new THREE.Vector2(rInner, -h + c),
+                    new THREE.Vector2(rInner + c, -h)
+                ];
+            } else if (profileType === 2) {
+                // 剖面 2: 双轨脊线外缘凹槽
+                const outRecess = (rOuter - rInner) * 0.11;
+                pts = [
+                    new THREE.Vector2(rInner + c, -h),
+                    new THREE.Vector2(rOuter - c, -h),
+                    new THREE.Vector2(rOuter, -h + c),
+                    new THREE.Vector2(rOuter, -h * 0.34),
+                    new THREE.Vector2(rOuter - outRecess, -h * 0.24),
+                    new THREE.Vector2(rOuter - outRecess, h * 0.24),
+                    new THREE.Vector2(rOuter, h * 0.34),
+                    new THREE.Vector2(rOuter, h - c),
+                    new THREE.Vector2(rOuter - c, h),
+                    new THREE.Vector2(rInner + c, h),
+                    new THREE.Vector2(rInner, h - c),
+                    new THREE.Vector2(rInner, -h + c),
+                    new THREE.Vector2(rInner + c, -h)
+                ];
+            } else {
+                // 剖面 3: 弧面隆起厚环
+                const bulge = thickness * 0.22;
+                pts = [
+                    new THREE.Vector2(rInner + c, -h),
+                    new THREE.Vector2(midR, -h - bulge),
+                    new THREE.Vector2(rOuter - c, -h),
+                    new THREE.Vector2(rOuter, -h + c),
+                    new THREE.Vector2(rOuter, h - c),
+                    new THREE.Vector2(rOuter - c, h),
+                    new THREE.Vector2(midR, h + bulge),
+                    new THREE.Vector2(rInner + c, h),
+                    new THREE.Vector2(rInner, h - c),
+                    new THREE.Vector2(rInner, -h + c),
+                    new THREE.Vector2(rInner + c, -h)
+                ];
+            }
+
+            const geo = new THREE.LatheGeometry(pts, segments);
+
+            const repeatU = Math.max(2, Math.round(midR * 0.72));
+            const uvAttr = geo.attributes.uv;
+            for (let i = 0; i < uvAttr.count; i++) {
+                uvAttr.setX(i, uvAttr.getX(i) * repeatU);
+            }
+            uvAttr.needsUpdate = true;
+            geo.computeVertexNormals();
+
+            return geo;
+        }
+
+        // ============================================================
+        // 8. 场景初始化与核心对象构建
+        // ============================================================
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+            const theme = THEMES[state.themeKey];
+
+            scene = new THREE.Scene();
+
+            camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 160);
+            camera.position.set(0, 4.8, 13.8);
+
+            renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                alpha: false,
+                preserveDrawingBuffer: true,
+                powerPreference: 'high-performance'
+            });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.12;
+            container.appendChild(renderer.domElement);
+
+            // 棚拍级虚拟环境反射贴图
+            scene.environment = createStudioEnvironment(renderer);
+
+            // 轨道控制
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.055;
+            controls.enablePan = false;
+            controls.minDistance = 5.2;
+            controls.maxDistance = 30;
+            controls.autoRotate = true;
+            controls.autoRotateSpeed = 0.30;
+
+            // 后期处理管线
+            composer = new EffectComposer(renderer);
+            composer.addPass(new RenderPass(scene, camera));
+
+            bloomPass = new UnrealBloomPass(
+                new THREE.Vector2(window.innerWidth, window.innerHeight),
+                state.bloomStrength,
+                0.55,
+                0.76
+            );
+            composer.addPass(bloomPass);
+            composer.addPass(new OutputPass());
+
+            clock = new THREE.Clock();
+            // 构建四重深空背景与神圣几何全息法阵
+            buildNebulaSkyDome(theme);
+            buildCelestialBlueprint(theme);
+            buildVolumetricHalo(theme);
+            buildThreeLayerParticles(theme);
+            buildSacredSigil(theme);
+
+            // 构建灯光、中心球体与圆环系统
+            setupLights(theme);
+            buildCentralSphere(theme);
+
+            ringsGroup = new THREE.Group();
+            scene.add(ringsGroup);
+            regenerateRingTextures(theme);
+            buildRings(state.ringCount);
+
+            bindEvents();
+        }
+
+        function setupLights(theme) {
+            scene.add(new THREE.HemisphereLight(0xffffff, 0x111118, 0.36));
+
+            keyLight = new THREE.DirectionalLight(theme.keyLight, 2.25);
+            keyLight.position.set(9, 12, 10);
+            scene.add(keyLight);
+
+            rimLight1 = new THREE.DirectionalLight(theme.rimLight1, 1.5);
+            rimLight1.position.set(-10, 5, -8);
+            scene.add(rimLight1);
+
+            rimLight2 = new THREE.DirectionalLight(theme.rimLight2, 1.2);
+            rimLight2.position.set(8, -7, -6);
+            scene.add(rimLight2);
+
+            centerLight = new THREE.PointLight(theme.centerLight, 2.5, 16, 1.5);
+            centerLight.position.set(0, 0, 0);
+            scene.add(centerLight);
+        }
+
+        /**
+         * 构建极致细节中心球体：
+         * - 2048×1024 五通道 PBR 清漆物理材质球体
+         * - 紧贴球面的自定义 GLSL 神秘能量罩（科幻六边形微网格 + 能量脉络 + 南北极全息扫描脉冲）
+         * - 赤道双层立体金属镶带 + 正交子午线加强筋
+         * - 南北两极精密极轴帽 + 悬浮旋转微缩能量晶锥与迷你全息符文微环
+         * - 3D 微铆钉与呼吸发光微晶节点 + Fresnel 边缘神秘极光光晕
+         */
+        function buildCentralSphere(theme) {
+            centralGroup = new THREE.Group();
+            centralGroup.rotation.z = 0.26;
+            scene.add(centralGroup);
+            bandMeshes = [];
+            crystalNodes = [];
+            polarCrystals = [];
+            polarMiniRings = [];
+
+            activeSphereTextures = createSpherePBRTextures(theme);
+
+            // 高精清漆物理材质中心球体
+            sphereMat = new THREE.MeshPhysicalMaterial({
+                map: activeSphereTextures.map,
+                bumpMap: activeSphereTextures.bumpMap,
+                bumpScale: 0.022,
+                roughnessMap: activeSphereTextures.roughnessMap,
+                roughness: 0.72,
+                metalnessMap: activeSphereTextures.metalnessMap,
+                metalness: 0.92,
+                emissive: new THREE.Color(0xffffff),
+                emissiveMap: activeSphereTextures.emissiveMap,
+                emissiveIntensity: 1.35,
+                clearcoat: 0.85,
+                clearcoatRoughness: 0.14,
+                envMapIntensity: 1.5
+            });
+            sphereMesh = new THREE.Mesh(new THREE.SphereGeometry(SPHERE_RADIUS, 96, 96), sphereMat);
+            centralGroup.add(sphereMesh);
+
+            // 赤道双层立体金属镶带与正交子午线加强筋
+            const bandMat = new THREE.MeshStandardMaterial({
+                color: theme.bandColor,
+                metalness: 0.96,
+                roughness: 0.22,
+                envMapIntensity: 1.5
+            });
+
+            [-0.085, 0.085].forEach((yOff) => {
+                const eqBand = new THREE.Mesh(new THREE.TorusGeometry(SPHERE_RADIUS + 0.012, 0.014, 12, 96), bandMat);
+                eqBand.rotation.x = Math.PI / 2;
+                eqBand.position.y = yOff;
+                sphereMesh.add(eqBand);
+                bandMeshes.push(eqBand);
+            });
+
+            [0, Math.PI / 2].forEach((rotY) => {
+                const merBand = new THREE.Mesh(new THREE.TorusGeometry(SPHERE_RADIUS + 0.008, 0.011, 10, 96), bandMat);
+                merBand.rotation.y = rotY;
+                sphereMesh.add(merBand);
+                bandMeshes.push(merBand);
+            });
+
+            // 南北两极精密极轴帽（阶梯圆盘 + 悬浮旋转神秘晶锥 + 迷你全息符文微环）
+            const glowRingMat = new THREE.MeshBasicMaterial({ color: theme.sphereEmissive });
+            crystalNodes.push(glowRingMat);
+
+            const polarCrystalMat = new THREE.MeshBasicMaterial({
+                color: theme.arcaneSecondary,
+                transparent: true,
+                opacity: 0.92
+            });
+            crystalNodes.push(polarCrystalMat);
+
+            const polarGlowTex = createSoftGlowTexture(1.0, 0.28);
+
+            [-1, 1].forEach((pole) => {
+                const capGroup = new THREE.Group();
+                capGroup.position.y = pole * (SPHERE_RADIUS - 0.01);
+                if (pole === -1) capGroup.rotation.x = Math.PI;
+
+                const baseDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.05, 36), bandMat);
+                baseDisc.position.y = 0.025;
+                capGroup.add(baseDisc);
+                bandMeshes.push(baseDisc);
+
+                const topDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.21, 0.045, 32), bandMat);
+                topDisc.position.y = 0.07;
+                capGroup.add(topDisc);
+                bandMeshes.push(topDisc);
+
+                const polarGlow = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.01, 10, 48), glowRingMat);
+                polarGlow.rotation.x = Math.PI / 2;
+                polarGlow.position.y = 0.055;
+                capGroup.add(polarGlow);
+
+                // 悬浮微缩神秘晶锥（严格控制在球体安全间隙内，最大半径 ~1.54）
+                const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), polarCrystalMat);
+                crystal.scale.set(0.75, 1.45, 0.75);
+                crystal.position.y = 0.175;
+                capGroup.add(crystal);
+                polarCrystals.push(crystal);
+
+                // 晶锥微光晕
+                const cSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+                    map: polarGlowTex,
+                    color: theme.arcaneColor,
+                    transparent: true,
+                    opacity: 0.65 * state.arcaneIntensity,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                }));
+                cSprite.scale.set(0.42, 0.42, 1);
+                crystal.add(cSprite);
+                ringHoloMaterials.push({ mat: cSprite.material, baseOpacity: 0.65 });
+
+                // 迷你悬浮全息符文微环
+                const miniHoloMat = new THREE.MeshBasicMaterial({
+                    color: theme.arcaneColor,
+                    transparent: true,
+                    opacity: 0.72 * state.arcaneIntensity,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                const miniRing = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.008, 8, 48), miniHoloMat);
+                miniRing.rotation.x = Math.PI / 2;
+                miniRing.position.y = 0.165;
+                capGroup.add(miniRing);
+                polarMiniRings.push(miniRing);
+                ringHoloMaterials.push({ mat: miniHoloMat, baseOpacity: 0.72 });
+
+                sphereMesh.add(capGroup);
+            });
+
+            // 紧贴球面的自定义 GLSL 神秘能量罩（科幻六边形微网格 + 能量脉络 + 南北极扫描脉冲）
+            energyShieldUniforms = {
+                uTime: { value: 0 },
+                uColor: { value: new THREE.Color(theme.arcaneColor) },
+                uSecondary: { value: new THREE.Color(theme.arcaneSecondary) },
+                uArcane: { value: state.arcaneIntensity }
+            };
+            const shieldGeo = new THREE.SphereGeometry(SPHERE_RADIUS + 0.032, 64, 64);
+            const shieldMat = new THREE.ShaderMaterial({
+                uniforms: energyShieldUniforms,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                vertexShader: `
+                    varying vec3 vNormal;
+                    varying vec3 vViewDir;
+                    varying vec3 vLocalPos;
+                    varying vec2 vUv;
+                    void main() {
+                        vUv = uv;
+                        vLocalPos = normalize(position);
+                        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                        vNormal = normalize(normalMatrix * normal);
+                        vViewDir = normalize(-mvPos.xyz);
+                        gl_Position = projectionMatrix * mvPos;
+                    }
+                `,
+                fragmentShader: `
+                    uniform float uTime;
+                    uniform vec3 uColor;
+                    uniform vec3 uSecondary;
+                    uniform float uArcane;
+                    varying vec3 vNormal;
+                    varying vec3 vViewDir;
+                    varying vec3 vLocalPos;
+                    varying vec2 vUv;
+
+                    // 六边形科幻微网格距离场
+                    float hexGrid(vec2 p) {
+                        p *= vec2(26.0, 14.0);
+                        vec2 r = vec2(1.0, 1.7320508);
+                        vec2 h = r * 0.5;
+                        vec2 a = mod(p, r) - h;
+                        vec2 b = mod(p - h, r) - h;
+                        vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+                        float d = max(abs(gv.x), dot(abs(gv), normalize(r)));
+                        return smoothstep(0.45, 0.50, d);
+                    }
+
+                    void main() {
+                        float fresnel = pow(1.0 - max(dot(vNormal, vViewDir), 0.0), 2.4);
+                        float hex = hexGrid(vUv + vec2(uTime * 0.015, 0.0));
+
+                        // 周期性自北极向南极扫过的全息扫描脉冲
+                        float scanPos = 1.15 - mod(uTime * 0.42, 2.3);
+                        float scanWave = exp(-abs(vLocalPos.y - scanPos) * 14.0);
+
+                        // 神秘能量脉络 (Ley-lines)
+                        float ley = pow(0.5 + 0.5 * sin(vLocalPos.x * 11.0 + vLocalPos.z * 9.0 + uTime * 0.9), 8.0);
+
+                        float alpha = (hex * (0.14 + scanWave * 0.55) + scanWave * 0.35 + ley * 0.16) * (0.35 + fresnel * 0.85);
+                        vec3 col = mix(uColor, uSecondary, scanWave * 0.75 + fresnel * 0.25);
+
+                        gl_FragColor = vec4(col, alpha * 0.72 * uArcane);
+                    }
+                `
+            });
+            energyShieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
+            sphereMesh.add(energyShieldMesh);
+
+            // 赤道 3D 微铆钉与发光微晶节点
+            const studGeo = new THREE.SphereGeometry(0.024, 12, 12);
+            const crystalGeo = new THREE.OctahedronGeometry(0.032, 0);
+            for (let i = 0; i < 16; i++) {
+                const ang = (i / 16) * Math.PI * 2;
+                const isCrystal = i % 2 === 0;
+                const node = new THREE.Mesh(isCrystal ? crystalGeo : studGeo, isCrystal ? glowRingMat : bandMat);
+                node.position.set(
+                    Math.cos(ang) * (SPHERE_RADIUS + 0.026),
+                    0,
+                    Math.sin(ang) * (SPHERE_RADIUS + 0.026)
+                );
+                sphereMesh.add(node);
+                if (!isCrystal) bandMeshes.push(node);
+            }
+
+            // Fresnel 大气边缘光晕壳层
+            const fresnelGeo = new THREE.SphereGeometry(SPHERE_RADIUS + 0.08, 64, 64);
+            const fresnelMat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uColor: { value: new THREE.Color(theme.fresnelColor) },
+                    uPower: { value: 3.5 },
+                    uIntensity: { value: 0.9 }
+                },
+                vertexShader: `
+                    varying vec3 vNormal;
+                    varying vec3 vViewDir;
+                    void main() {
+                        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                        vNormal = normalize(normalMatrix * normal);
+                        vViewDir = normalize(-mvPosition.xyz);
+                        gl_Position = projectionMatrix * mvPosition;
+                    }
+                `,
+                fragmentShader: `
+                    uniform vec3 uColor;
+                    uniform float uPower;
+                    uniform float uIntensity;
+                    varying vec3 vNormal;
+                    varying vec3 vViewDir;
+                    void main() {
+                        float fresnel = pow(1.0 - max(dot(vNormal, vViewDir), 0.0), uPower);
+                        gl_FragColor = vec4(uColor, fresnel * uIntensity);
+                    }
+                `,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            fresnelMesh = new THREE.Mesh(fresnelGeo, fresnelMat);
+            centralGroup.add(fresnelMesh);
+        }
+
+        function regenerateRingTextures(theme) {
+            activeRingTextureSets.forEach(disposeTextureSet);
+            activeRingTextureSets = [];
+            activeHoloTextures.forEach((t) => t && t.dispose());
+            activeHoloTextures = [];
+            const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+            for (let i = 0; i < 4; i++) {
+                const palette = theme.ringPalette[i % theme.ringPalette.length];
+                activeRingTextureSets.push(createRingPatternSet(i, palette, maxAniso));
+            }
+            for (let i = 0; i < 2; i++) {
+                activeHoloTextures.push(createRingHoloTexture(i, theme.arcaneColor, maxAniso));
+            }
+        }
+
+        /**
+         * 构建厚重宽幅、精雕细琢且严格 3D 不重叠的圆环系统（3~8 环）
+         * 数学防碰撞公式：
+         *   对每个圆环计算包含游标卡扣、同平面全息符文光环与轨道晶石的真实 3D 最大外接球半径 R_max_i，
+         *   严格保证 R_inner_{i+1} = R_max_i + gap，确保任意三维旋转绝不穿插。
+         */
+        function buildRings(count) {
+            while (ringsGroup.children.length > 0) {
+                const child = ringsGroup.children[0];
+                child.traverse((obj) => {
+                    if (obj.geometry) obj.geometry.dispose();
+                    if (obj.material) obj.material.dispose();
+                });
+                ringsGroup.remove(child);
+            }
+            ringItems = [];
+            orbitalBuoys = [];
+            ringPulseUniforms = [];
+            // 保留极轴相关的全息材质，清理旧圆环的全息材质
+            ringHoloMaterials = ringHoloMaterials.slice(0, 4);
+
+            const theme = THEMES[state.themeKey];
+            const gap = 0.22;
+            // 球体含极轴悬浮晶锥的最大半径约 1.56，留足安全间隙
+            let prevOuter3D = SPHERE_RADIUS + 0.30;
+
+            const specs = [
+                { width: 0.34, thickness: 0.11, profile: 0 },
+                { width: 0.44, thickness: 0.14, profile: 1 },
+                { width: 0.32, thickness: 0.10, profile: 2 },
+                { width: 0.46, thickness: 0.14, profile: 3 },
+                { width: 0.36, thickness: 0.12, profile: 0 },
+                { width: 0.42, thickness: 0.13, profile: 1 },
+                { width: 0.34, thickness: 0.11, profile: 2 },
+                { width: 0.40, thickness: 0.13, profile: 3 }
+            ];
+
+            const glowSpriteTex = createSoftGlowTexture(1.0, 0.3);
+
+            for (let i = 0; i < count; i++) {
+                const spec = specs[i % specs.length];
+                const rInner = prevOuter3D + gap;
+                const rOuter = rInner + spec.width;
+                const thickness = spec.thickness;
+                const rMid = (rInner + rOuter) * 0.5;
+                const hasHoloHalo = i % 2 === 0;
+                const holoOuterR = hasHoloHalo ? (rOuter + 0.17) : rOuter;
+                const hasBuoy = i % 2 === 1;
+                const buoyOrbitR = rOuter + 0.085;
+
+                // 计算包含 3D 游标卡扣、同平面全息光环与轨道晶石的严格 3D 外接球半径
+                const claspOuter3D = Math.hypot(rOuter + 0.038, thickness * 0.5 + 0.038);
+                const holoOuter3D = hasHoloHalo ? (holoOuterR + 0.02) : 0;
+                const buoyOuter3D = hasBuoy ? (buoyOrbitR + 0.075) : 0;
+                const outer3D = Math.max(claspOuter3D, holoOuter3D, buoyOuter3D) + 0.035;
+                prevOuter3D = outer3D;
+
+                const palette = theme.ringPalette[i % theme.ringPalette.length];
+                const texSet = activeRingTextureSets[i % activeRingTextureSets.length];
+
+                const ringGeo = createSculptedRingGeometry(rInner, rOuter, thickness, spec.profile, 144);
+                const ringMat = new THREE.MeshPhysicalMaterial({
+                    map: texSet.map,
+                    bumpMap: texSet.bumpMap,
+                    bumpScale: 0.024,
+                    roughnessMap: texSet.roughnessMap,
+                    roughness: 0.85,
+                    metalnessMap: texSet.metalnessMap,
+                    metalness: 0.96,
+                    emissive: new THREE.Color(0xffffff),
+                    emissiveMap: texSet.emissiveMap,
+                    emissiveIntensity: 1.55,
+                    clearcoat: 0.38,
+                    clearcoatRoughness: 0.20,
+                    envMapIntensity: 1.48
+                });
+
+                const tiltGroup = new THREE.Group();
+                tiltGroup.rotation.x = (i * 0.72 + 0.42) % Math.PI;
+                tiltGroup.rotation.y = (i * 1.15 + 0.30) % (Math.PI * 2);
+                tiltGroup.rotation.z = (i * 0.54) % Math.PI;
+
+                const spinGroup = new THREE.Group();
+                tiltGroup.add(spinGroup);
+
+                const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+                spinGroup.add(ringMesh);
+
+                // 同平面全息符文 / 科幻 HUD 投影光环
+                if (hasHoloHalo) {
+                    const holoGeo = new THREE.RingGeometry(rOuter + 0.025, holoOuterR, 128, 1);
+                    // 将 RingGeometry 映射到极坐标 UV，使贴图沿圆周无缝环绕
+                    const posAttr = holoGeo.attributes.position;
+                    const uvAttr = holoGeo.attributes.uv;
+                    const repeatC = Math.max(2, Math.round(rOuter * 0.65));
+                    for (let v = 0; v < posAttr.count; v++) {
+                        const vx = posAttr.getX(v);
+                        const vy = posAttr.getY(v);
+                        const ang = (Math.atan2(vy, vx) + Math.PI) / (Math.PI * 2);
+                        const rad = Math.hypot(vx, vy);
+                        const vCoord = (rad - (rOuter + 0.025)) / (holoOuterR - (rOuter + 0.025));
+                        uvAttr.setXY(v, ang * repeatC, vCoord);
+                    }
+                    uvAttr.needsUpdate = true;
+
+                    const holoMat = new THREE.MeshBasicMaterial({
+                        map: activeHoloTextures[(i / 2) % activeHoloTextures.length],
+                        color: new THREE.Color(theme.arcaneColor),
+                        transparent: true,
+                        opacity: 0.62 * state.arcaneIntensity,
+                        blending: THREE.AdditiveBlending,
+                        depthWrite: false,
+                        side: THREE.DoubleSide
+                    });
+                    const holoMesh = new THREE.Mesh(holoGeo, holoMat);
+                    holoMesh.rotation.x = -Math.PI / 2;
+                    spinGroup.add(holoMesh);
+                    ringHoloMaterials.push({ mat: holoMat, baseOpacity: 0.62 });
+                }
+
+                // 3D 微缩金属铆钉与发光节点阵列
+                const accentCount = i % 2 === 0 ? 8 : 6;
+                const accentGeo = new THREE.SphereGeometry(0.020, 10, 10);
+                const accentMat = new THREE.MeshStandardMaterial({
+                    color: palette.accent,
+                    metalness: 0.96,
+                    roughness: 0.18,
+                    envMapIntensity: 1.5
+                });
+                const accentGlowMat = new THREE.MeshBasicMaterial({ color: palette.emissive });
+
+                for (let a = 0; a < accentCount; a++) {
+                    const ang = (a / accentCount) * Math.PI * 2;
+                    const isGlow = a % 2 === 0;
+                    const matUse = isGlow ? accentGlowMat : accentMat;
+                    [-1, 1].forEach((side) => {
+                        const stud = new THREE.Mesh(accentGeo, matUse);
+                        stud.position.set(
+                            Math.cos(ang) * rMid,
+                            side * (thickness * 0.5 + 0.006),
+                            Math.sin(ang) * rMid
+                        );
+                        spinGroup.add(stud);
+                    });
+                }
+
+                // 对称 3D 游标卡扣读数器（紧扣圆环截面）
+                const claspGeo = new THREE.BoxGeometry(spec.width + 0.045, thickness + 0.045, 0.085);
+                for (let cIdx = 0; cIdx < 2; cIdx++) {
+                    const cAng = cIdx * Math.PI + i * 0.6;
+                    const clasp = new THREE.Mesh(claspGeo, accentMat);
+                    clasp.position.set(Math.cos(cAng) * rMid, 0, Math.sin(cAng) * rMid);
+                    clasp.rotation.y = -cAng;
+                    spinGroup.add(clasp);
+                }
+
+                // 轨道神秘晶石与自定义 GLSL 流光能量脉冲环
+                if (hasBuoy) {
+                    const buoyOrbitGroup = new THREE.Group();
+                    tiltGroup.add(buoyOrbitGroup);
+
+                    // 双层旋转能量晶石（内发光核 + 外线框棱镜）
+                    const crystalGroup = new THREE.Group();
+                    crystalGroup.position.set(buoyOrbitR, 0, 0);
+                    const buoyCore = new THREE.Mesh(
+                        new THREE.OctahedronGeometry(0.052, 0),
+                        new THREE.MeshBasicMaterial({ color: theme.arcaneSecondary })
+                    );
+                    buoyCore.scale.set(0.8, 1.4, 0.8);
+                    crystalGroup.add(buoyCore);
+
+                    const buoyHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+                        map: glowSpriteTex,
+                        color: theme.arcaneColor,
+                        transparent: true,
+                        opacity: 0.82 * state.arcaneIntensity,
+                        blending: THREE.AdditiveBlending,
+                        depthWrite: false
+                    }));
+                    buoyHalo.scale.set(0.42, 0.42, 1);
+                    crystalGroup.add(buoyHalo);
+                    ringHoloMaterials.push({ mat: buoyHalo.material, baseOpacity: 0.82 });
+
+                    buoyOrbitGroup.add(crystalGroup);
+
+                    // 沿圆环轨道滑动的自定义着色器流光能量脉冲 (Energy Pulses)
+                    const pulseUniforms = {
+                        uTime: { value: i * 1.7 },
+                        uColor: { value: new THREE.Color(theme.arcaneColor) },
+                        uArcane: { value: state.arcaneIntensity }
+                    };
+                    const pulseGeo = new THREE.TorusGeometry(buoyOrbitR, 0.011, 8, 128);
+                    const pulseMat = new THREE.ShaderMaterial({
+                        uniforms: pulseUniforms,
+                        transparent: true,
+                        blending: THREE.AdditiveBlending,
+                        depthWrite: false,
+                        vertexShader: `
+                            varying vec2 vUv;
+                            void main() {
+                                vUv = uv;
+                                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                            }
+                        `,
+                        fragmentShader: `
+                            uniform float uTime;
+                            uniform vec3 uColor;
+                            uniform float uArcane;
+                            varying vec2 vUv;
+                            void main() {
+                                float p1 = pow(0.5 + 0.5 * sin((vUv.x * 6.28318 * 2.0) - uTime * 2.2), 10.0);
+                                float p2 = pow(0.5 + 0.5 * sin((vUv.x * 6.28318 * 3.0) + uTime * 1.4), 14.0) * 0.55;
+                                float intensity = (p1 + p2) * uArcane;
+                                gl_FragColor = vec4(uColor * 1.3, intensity * 0.9);
+                            }
+                        `
+                    });
+                    const pulseMesh = new THREE.Mesh(pulseGeo, pulseMat);
+                    pulseMesh.rotation.x = Math.PI / 2;
+                    tiltGroup.add(pulseMesh);
+                    ringPulseUniforms.push(pulseUniforms);
+
+                    orbitalBuoys.push({
+                        group: buoyOrbitGroup,
+                        core: crystalGroup,
+                        speed: (i % 4 === 1 ? 1 : -1) * (0.34 + (count - i) * 0.04)
+                    });
+                }
+
+                ringsGroup.add(tiltGroup);
+
+                const dirSign = i % 2 === 0 ? 1 : -1;
+                ringItems.push({
+                    tiltGroup,
+                    spinGroup,
+                    spinSpeed: dirSign * (0.14 + (count - i) * 0.028),
+                    precessX: dirSign * (0.022 + i * 0.004),
+                    precessZ: -dirSign * (0.016 + (count - i) * 0.003)
+                });
+            }
+
+            // 记录最外环外接球半径，并更新理想相机视距
+            outermostRadius = prevOuter3D;
+            idealCameraDist = Math.max(10.8, prevOuter3D * 2.52);
+            const dirVec = camera.position.clone().normalize();
+            camera.position.copy(dirVec.multiplyScalar(idealCameraDist));
+            controls.update();
+        }
+
+        // ============================================================
+        // 9. 主题切换、背景浓度与神秘能量强度同步
+        // ============================================================
+        function applyArcaneIntensity(val) {
+            state.arcaneIntensity = val;
+            if (nebulaUniforms) nebulaUniforms.uArcane.value = val;
+            if (energyShieldUniforms) energyShieldUniforms.uArcane.value = val;
+            sigilLayers.forEach((layer) => {
+                layer.mat.opacity = layer.baseOpacity * val;
+            });
+            ringHoloMaterials.forEach((item) => {
+                item.mat.opacity = item.baseOpacity * val;
+            });
+            ringPulseUniforms.forEach((u) => {
+                u.uArcane.value = val;
+            });
+        }
+
+        function applyBgDensity(val) {
+            state.bgDensity = val;
+            if (nebulaUniforms) nebulaUniforms.uDensity.value = val;
+            if (starUniforms) starUniforms.uDensity.value = val;
+            blueprintMaterials.forEach((m) => {
+                m.opacity = m.userData.baseOpacity * val;
+            });
+            if (midDustSystem) midDustSystem.material.opacity = 0.16 * val;
+            if (foreDustSystem) foreDustSystem.material.opacity = 0.52 * val;
+            if (haloInnerSprite) haloInnerSprite.material.opacity = 0.36 * Math.min(val, 1.3);
+            if (haloOuterSprite) haloOuterSprite.material.opacity = 0.44 * Math.min(val, 1.3);
+        }
+
+        function applyTheme(themeKey) {
+            const theme = THEMES[themeKey];
+            if (!theme) return;
+            state.themeKey = themeKey;
+
+            // 更新四重背景与极光色调
+            nebulaUniforms.uColorDeep.value.setHex(theme.nebulaDeep);
+            nebulaUniforms.uColorMid.value.setHex(theme.nebulaMid);
+            nebulaUniforms.uColorHigh.value.setHex(theme.nebulaHigh);
+            nebulaUniforms.uAuroraColor.value.setHex(theme.auroraColor);
+            blueprintMaterials.forEach((m) => m.color.setHex(theme.blueprintColor));
+            haloInnerSprite.material.color.setHex(theme.haloInner);
+            haloOuterSprite.material.color.setHex(theme.haloOuter);
+            starUniforms.uTint.value.setHex(theme.starTint);
+            midDustSystem.material.color.setHex(theme.midDustColor);
+            foreDustSystem.material.color.setHex(theme.foreDustColor);
+
+            // 更新神圣几何全息法阵与球体能量罩色调
+            sigilLayers.forEach((layer) => {
+                layer.mat.color.set(layer.useSecondary ? theme.arcaneSecondary : theme.arcaneColor);
+            });
+            if (energyShieldUniforms) {
+                energyShieldUniforms.uColor.value.set(theme.arcaneColor);
+                energyShieldUniforms.uSecondary.value.set(theme.arcaneSecondary);
+            }
+
+            // 更新灯光
+            keyLight.color.setHex(theme.keyLight);
+            rimLight1.color.setHex(theme.rimLight1);
+            rimLight2.color.setHex(theme.rimLight2);
+            centerLight.color.setHex(theme.centerLight);
+
+            // 更新中心球体 PBR 贴图与金属构件
+            disposeTextureSet(activeSphereTextures);
+            activeSphereTextures = createSpherePBRTextures(theme);
+            sphereMat.map = activeSphereTextures.map;
+            sphereMat.bumpMap = activeSphereTextures.bumpMap;
+            sphereMat.roughnessMap = activeSphereTextures.roughnessMap;
+            sphereMat.metalnessMap = activeSphereTextures.metalnessMap;
+            sphereMat.emissiveMap = activeSphereTextures.emissiveMap;
+            sphereMat.needsUpdate = true;
+
+            bandMeshes.forEach((m) => m.material.color.setHex(theme.bandColor));
+            crystalNodes.forEach((mat) => mat.color.set(theme.sphereEmissive));
+            fresnelMesh.material.uniforms.uColor.value.setHex(theme.fresnelColor);
+
+            // 重建圆环 PBR 贴图并更新圆环
+            regenerateRingTextures(theme);
+            buildRings(state.ringCount);
+
+            // 更新控制台激活态
+            const dot = document.getElementById('status-dot');
+            dot.style.backgroundColor = theme.dotColor;
+            dot.style.boxShadow = `0 0 8px ${theme.dotColor}`;
+
+            document.querySelectorAll('.theme-btn').forEach((btn) => {
+                const active = btn.dataset.theme === themeKey;
+                btn.classList.toggle('border-white/25', active);
+                btn.classList.toggle('bg-white/15', active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('border-white/10', !active);
+                btn.classList.toggle('bg-white/5', !active);
+                btn.classList.toggle('text-white/80', !active);
+            });
+        }
+
+        // ============================================================
+        // 10. 主动画循环
+        // ============================================================
+        const _tempDir = new THREE.Vector3();
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.elapsedTime;
+
+            controls.autoRotate = !state.isPaused;
+            controls.autoRotateSpeed = 0.30 * state.speed;
+            controls.update();
+
+            // 保持体积背光光晕与神圣几何全息法阵始终位于最外环后方并正对镜头（绝不穿插）
+            if (haloGroup) {
+                _tempDir.copy(camera.position).normalize().multiplyScalar(-2.4);
+                haloGroup.position.copy(_tempDir);
+            }
+            if (sigilGroup) {
+                _tempDir.copy(camera.position).normalize().multiplyScalar(-(outermostRadius + 2.8));
+                sigilGroup.position.copy(_tempDir);
+                sigilGroup.lookAt(camera.position);
+            }
+
+            if (!state.isPaused) {
+                const step = delta * state.speed;
+
+                // 深空星云流动、星辰闪烁与球体能量罩脉冲
+                if (nebulaUniforms) nebulaUniforms.uTime.value += step;
+                if (starUniforms) starUniforms.uTime.value += step;
+                if (energyShieldUniforms) energyShieldUniforms.uTime.value += step;
+
+                // 神圣几何全息法阵多层交错旋转与微呼吸
+                const breath = 1.0 + Math.sin(elapsed * 0.9) * 0.025;
+                sigilLayers.forEach((layer) => {
+                    layer.mesh.rotation.z += layer.speed * step;
+                    layer.mesh.scale.setScalar(breath);
+                });
+
+                // 极轴悬浮神秘晶锥与迷你全息微环旋转
+                polarCrystals.forEach((c, idx) => {
+                    c.rotation.y += (idx === 0 ? 1 : -1) * step * 1.4;
+                });
+                polarMiniRings.forEach((r, idx) => {
+                    r.rotation.z += (idx === 0 ? -1 : 1) * step * 1.1;
+                });
+
+                // 远景天文蓝图极慢旋转
+                if (blueprintGroup) {
+                    blueprintGroup.rotation.y += step * 0.012;
+                    blueprintGroup.rotation.x += step * 0.004;
+                }
+
+                // 中/前景粒子缓慢漂浮
+                if (midDustSystem) midDustSystem.rotation.y -= step * 0.015;
+                if (foreDustSystem) {
+                    foreDustSystem.rotation.y += step * 0.026;
+                    foreDustSystem.rotation.x += step * 0.009;
+                }
+
+                // 中心球体自转 + 发光脉络呼吸脉冲
+                sphereMesh.rotation.y += step * 0.13;
+                sphereMat.emissiveIntensity = 1.35 + Math.sin(elapsed * 1.45) * 0.28;
+
+                // 圆环独立自转与缓慢 3D 进动
+                for (let i = 0; i < ringItems.length; i++) {
+                    const item = ringItems[i];
+                    item.spinGroup.rotation.y += item.spinSpeed * step;
+                    item.tiltGroup.rotation.x += item.precessX * step;
+                    item.tiltGroup.rotation.z += item.precessZ * step;
+                }
+
+                // 轨道神秘晶石与流光能量脉冲动画
+                for (let i = 0; i < orbitalBuoys.length; i++) {
+                    const b = orbitalBuoys[i];
+                    b.group.rotation.y += b.speed * step;
+                    b.core.rotation.y += step * 1.8;
+                    b.core.rotation.x += step * 0.7;
+                }
+                for (let i = 0; i < ringPulseUniforms.length; i++) {
+                    ringPulseUniforms[i].uTime.value += step;
+                }
+            }
+
+            composer.render();
+        }
+
+        // ============================================================
+        // 11. 事件与控制台交互绑定
+        // ============================================================
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 2200);
+        }
+
+        function bindEvents() {
+            window.addEventListener('resize', () => {
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                renderer.setPixelRatio(dpr);
+                renderer.setSize(w, h);
+                composer.setSize(w, h);
+                bloomPass.resolution.set(w, h);
+                if (starUniforms) starUniforms.uPixelRatio.value = dpr;
+            });
+
+            // 主题切换
+            document.querySelectorAll('.theme-btn').forEach((btn) => {
+                btn.addEventListener('click', () => applyTheme(btn.dataset.theme));
+            });
+
+            // 圆环数量滑块 (3~8)
+            const ringSlider = document.getElementById('ring-count-slider');
+            const ringValue = document.getElementById('ring-count-value');
+            ringSlider.addEventListener('input', (e) => {
+                const count = parseInt(e.target.value, 10);
+                state.ringCount = count;
+                ringValue.textContent = `${count} 环`;
+                buildRings(count);
+            });
+
+            // 旋转速度滑块
+            const speedSlider = document.getElementById('speed-slider');
+            const speedValue = document.getElementById('speed-value');
+            speedSlider.addEventListener('input', (e) => {
+                state.speed = parseFloat(e.target.value);
+                speedValue.textContent = `${state.speed.toFixed(1)}x`;
+            });
+
+            // 辉光强度滑块
+            const bloomSlider = document.getElementById('bloom-slider');
+            const bloomValue = document.getElementById('bloom-value');
+            bloomSlider.addEventListener('input', (e) => {
+                state.bloomStrength = parseFloat(e.target.value);
+                bloomPass.strength = state.bloomStrength;
+                bloomValue.textContent = state.bloomStrength.toFixed(2);
+            });
+
+            // 背景星云与星尘浓度滑块
+            const bgSlider = document.getElementById('bg-density-slider');
+            const bgValue = document.getElementById('bg-density-value');
+            bgSlider.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                bgValue.textContent = val.toFixed(2);
+                applyBgDensity(val);
+            });
+
+            // 神秘能量强度滑块
+            const arcaneSlider = document.getElementById('arcane-slider');
+            const arcaneValue = document.getElementById('arcane-value');
+            arcaneSlider.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                arcaneValue.textContent = val.toFixed(2);
+                applyArcaneIntensity(val);
+            });
+
+            // 暂停 / 继续
+            const btnPause = document.getElementById('btn-pause');
+            const iconPause = document.getElementById('icon-pause');
+            const iconPlay = document.getElementById('icon-play');
+            const textPause = document.getElementById('text-pause');
+            btnPause.addEventListener('click', () => {
+                state.isPaused = !state.isPaused;
+                iconPause.classList.toggle('hidden', state.isPaused);
+                iconPlay.classList.toggle('hidden', !state.isPaused);
+                textPause.textContent = state.isPaused ? '继续' : '暂停';
+            });
+
+            // 复位视角
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                camera.position.set(0, idealCameraDist * 0.34, idealCameraDist * 0.94);
+                controls.target.set(0, 0, 0);
+                controls.update();
+                showToast('视角已复位');
+            });
+
+            // 全屏切换
+            const btnFullscreen = document.getElementById('btn-fullscreen');
+            const textFullscreen = document.getElementById('text-fullscreen');
+            btnFullscreen.addEventListener('click', () => {
+                try {
+                    if (!document.fullscreenElement) {
+                        document.documentElement.requestFullscreen();
+                    } else {
+                        document.exitFullscreen();
+                    }
+                } catch {
+                    showToast('当前环境不支持全屏切换');
+                }
+            });
+            document.addEventListener('fullscreenchange', () => {
+                textFullscreen.textContent = document.fullscreenElement ? '退出' : '全屏';
+            });
+
+            // 导出高清 PNG 壁纸
+            document.getElementById('btn-export').addEventListener('click', () => {
+                try {
+                    composer.render();
+                    const dataUrl = renderer.domElement.toDataURL('image/png', 1.0);
+                    const link = document.createElement('a');
+                    link.download = `星轨壁纸-${THEMES[state.themeKey].name}-${Date.now()}.png`;
+                    link.href = dataUrl;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    showToast('高清 PNG 壁纸已开始下载');
+                } catch {
+                    showToast('导出失败，请重试');
+                }
+            });
+
+            // 折叠 / 展开控制面板
+            const panel = document.getElementById('control-panel');
+            document.getElementById('btn-toggle-ui').addEventListener('click', () => {
+                state.uiVisible = !state.uiVisible;
+                panel.classList.toggle('panel-hidden', !state.uiVisible);
+            });
+        }
+
+        // ============================================================
+        // 12. 启动入口
+        // ============================================================
+        window.addEventListener('load', () => {
+            requestAnimationFrame(() => {
+                initScene();
+                animate();
+                const loader = document.getElementById('loader');
+                if (loader) {
+                    setTimeout(() => loader.classList.add('fade-out'), 200);
+                }
+            });
+        });
+    </script>
+</body>
+</html>
