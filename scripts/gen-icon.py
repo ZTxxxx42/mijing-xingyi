@@ -6,8 +6,8 @@
 设计：契合壁纸主题的黑金配色——深邃暗棕底 + 暖金星云，中央金色发光星核，
 外围金色浑天仪刻度环，两条倾斜金环交错环绕（远端在后、近端在前）。
 输出：
-  - electron/icon.ico  含 16/24/32/48/64/128/256 多尺寸
-  - build/icon.png     512x512 母版（electron-builder 使用）
+  - assets/icon.ico    含 16/24/32/48/64/128/256 多尺寸（exe、快捷方式、ARP 使用）
+  - build/icon.png     512x512 母版
 """
 import math
 import random
@@ -333,12 +333,12 @@ def main():
     frames = [final.resize((s, s), Image.LANCZOS) for s in ICO_SIZES]
 
     build_dir = ROOT / "build"
-    electron_dir = ROOT / "electron"
+    assets_dir = ROOT / "assets"
     build_dir.mkdir(parents=True, exist_ok=True)
-    electron_dir.mkdir(parents=True, exist_ok=True)
+    assets_dir.mkdir(parents=True, exist_ok=True)
 
     png_path = build_dir / "icon.png"
-    ico_path = electron_dir / "icon.ico"
+    ico_path = assets_dir / "icon.ico"
 
     icon_png.save(png_path, format="PNG", optimize=True)
     frames[-1].save(

@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  秘境星仪 v2.0.0 WiX 3.14 安装包定义
+  - 每用户安装（InstallScope=perUser / InstallPrivileges=limited），默认目录 %LOCALAPPDATA%\Programs\秘境星仪
+  - UpgradeCode 与 Electron 1.x 保持一致，实现 MajorUpgrade 自动升级并卸载旧版
+  - 应用文件由 heat 收集到 AppFiles 组件组（installer\obj\AppFiles.wxs）
+  - 快捷方式由 installer\shortcuts.xsl 注入到主程序组件中
+  编译参数（见 scripts\build-msi.ps1）：
+    -dSourceDir=<dist 目录> -dIconFile=<assets\icon.ico 绝对路径>
+    candle/light 均需 -ext WixUtilExtension（util:CloseApplication）与 -ext WixUIExtension
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+  <Product Id="{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}"
+           Name="秘境星仪"
+           Language="2052"
+           Codepage="936"
+           Version="2.0.0"
+           Manufacturer="秘境星仪"
+           UpgradeCode="{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}">
+
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perUser"
+             InstallPrivileges="limited"
+             Platform="x64"
+             Languages="2052"
+             SummaryCodepage="936"
+             Description="秘境星仪 2.0.0 安装程序"
+             Comments="秘境星仪 — 桌面 3D 动态壁纸应用" />
+
+    <!-- 从 Electron 1.x（同 UpgradeCode，Version 1.3.1）升级时自动移除旧版本 -->
+    <!-- 注意：Schedule 必须保持 afterInstallValidate（RemoveExistingProducts=1401，早于新包
+         InstallInitialize），否则会出现 MSI 2613 或旧版卸载误删新版文件；因此关闭旧进程的
+         动作也必须早于 InstallValidate(1400) 执行，见下方 CloseOldAppEarly。 -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  Schedule="afterInstallValidate"
+                  DowngradeErrorMessage="已安装更高版本的 [ProductName]，无法降级安装。请先在“设置 → 应用”中卸载现有版本。" />
+
+    <!-- 关闭正在运行的「秘境星仪.exe」（徽标/托盘常驻）：
+         - util:CloseApplication 生成的 WixCloseApplications 动作固定位于 3999（RemoveFiles 3500
+           之后、InstallFiles 4000 之前），旧版卸载（1401）与本产品 RemoveFiles（3500）都赶不上，
+           仅作为 InstallFiles 前的兜底，故另见下方 CloseOldAppEarly。
+         - CloseMessage=yes 先发 WM_CLOSE 礼貌关闭；PromptToContinue=no 不弹确认框（静默安装
+           不阻塞）；RebootPrompt=no + TerminateProcess=0 表示超时后强制结束且不提示重启。 -->
+    <util:CloseApplication Id="CloseMijingXingyi"
+                           Target="秘境星仪.exe"
+                           Description="关闭正在运行的秘境星仪"
+                           CloseMessage="yes"
+                           PromptToContinue="no"
+                           RebootPrompt="no"
+                           TerminateProcess="0"
+                           Timeout="3" />
+
+    <!-- 旧版 Electron 1.x 主进程及子进程均名为「秘境星仪.exe」，且需在 MajorUpgrade 卸载旧版
+         （RemoveExistingProducts=1401）之前关闭释放文件。立即执行 JScript 动作：
+         1) WMI 查询同名进程；无进程时约 0.2s 直接返回（无额外等待）
+         2) taskkill /im 发 WM_CLOSE 礼貌关闭（托盘/隐藏窗口可能不响应）
+         3) 等待约 2s 后 taskkill /f /im 强制兜底（本应用无用户数据）
+         CustomAction.Target 列上限 255 字符，脚本保持 253 字符紧凑写法；Return=ignore 保证
+         脚本异常（如 WMI 被策略禁用）不会导致安装失败。 -->
+    <CustomAction Id="CloseOldAppEarly" Script="jscript" Execute="immediate" Return="ignore"><![CDATA[s=new ActiveXObject("WScript.Shell"),n="\u79d8\u5883\u661f\u4eea.exe";if(GetObject("winmgmts:").ExecQuery("select * from Win32_Process where Name='"+n+"'").Count){s.Run('taskkill /im '+n,0,1);s.Run('ping -n 3 127.1',0,1);s.Run('taskkill /f /im '+n,0,1)}]]></CustomAction>
+
+    <!-- L6 纯卸载时清理 HKCU Run 自启值「秘境星仪」：
+         不使用静态 RemoveRegistryValue，否则未来 2.x 升级（MajorUpgrade 先卸旧版）会删掉用户
+         已开启的开机自启设置；升级 1.3.1 → 2.0.0 时旧版不删该值，由新版首次启动
+         SyncLoginItemPath 刷新为新路径。本 CA 仅在纯卸载（REMOVE~="ALL" 且
+         UPGRADINGPRODUCTCODE 为空）时执行，升级触发旧版卸载时条件为假自动跳过。 -->
+    <CustomAction Id="RemoveRunValueOnUninstall" Script="jscript" Execute="immediate" Return="ignore"><![CDATA[try{new ActiveXObject("WScript.Shell").RegDelete("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\\u79d8\u5883\u661f\u4eea")}catch(e){}]]></CustomAction>
+    <InstallExecuteSequence>
+      <!-- 1399：位于 InstallValidate(1400) / 旧版卸载 RemoveExistingProducts(1401) 之前 -->
+      <Custom Action="CloseOldAppEarly" Before="InstallValidate">VersionNT &gt; 400</Custom>
+      <!-- 纯卸载时清理自启 Run 值；MajorUpgrade 卸载旧版时保留用户设置（UPGRADINGPRODUCTCODE 非空） -->
+      <Custom Action="RemoveRunValueOnUninstall" Before="InstallFinalize">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND VersionNT &gt; 400</Custom>
+    </InstallExecuteSequence>
+
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- 图标与 ARP（控制面板/设置 → 应用）信息 -->
+    <Icon Id="AppIcon" SourceFile="$(var.IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPCONTACT" Value="秘境星仪" />
+    <Property Id="ARPCOMMENTS" Value="秘境星仪 — 基于 WebGL 的 3D 动态桌面壁纸" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/ZTxxxx42/mijing-xingyi" />
+
+    <!-- 安装目录：%LOCALAPPDATA%\Programs\秘境星仪 -->
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsFolder" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="秘境星仪" />
+        </Directory>
+      </Directory>
+      <Directory Id="DesktopFolder" />
+      <Directory Id="ProgramMenuFolder" />
+    </Directory>
+
+    <!-- 卸载时清理安装目录与自建的 HKCU 标记键（组件 KeyPath 为 HKCU 注册表值）；
+         HKCU Run 自启值由 RemoveRunValueOnUninstall 仅在纯卸载时清理 -->
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="CleanupInstallDir" Guid="{7E4B2C1A-9D3F-4A68-B5E2-1C8F6D4A9B30}">
+        <RemoveFolder Id="RemoveInstallDir" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\MijingXingyi" Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\MijingXingyi" Action="removeOnUninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="ProductFeature" Title="秘境星仪" Level="1" Absent="disallow">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="CleanupInstallDir" />
+    </Feature>
+
+    <!-- 安装向导：WixUI_InstallDir（欢迎 → 安装目录 → 确认 → 完成） -->
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="立即启动 秘境星仪" />
+
+    <!-- 完成页“立即启动”：直接启动主程序（type 18，FileKey 指向 XSL 重命名后的主程序文件） -->
+    <CustomAction Id="LaunchApplication" FileKey="MijingXingyiExe" ExeCommand="" Return="asyncNoWait" />
+
+    <UI>
+      <UIRef Id="WixUI_InstallDir" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApplication">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed</Publish>
+    </UI>
+  </Product>
+</Wix>

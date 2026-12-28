@@ -1,0 +1,1284 @@
+// 秘境星仪 — 宿主控制器（对齐 electron/main.js 的 whenReady 流程）
+//
+// 职责：
+//   - 启动顺序：同步开机自启路径 → 创建托盘 → 创建壁纸窗口（初始化 WebView2）→ 挂载 → 4 秒自检 → 全局滚轮钩子
+//   - 壁纸窗口生命周期：初始化失败指数退避重试、挂载重试（800ms/1000ms）、verify 失败 / 进程崩溃 / 导航失败 → 600ms 节流重建
+//   - 输入转发：16ms 轮询计时器驱动 InputForwarder；页面 state 消息更新面板命中区
+//   - 显示设置变化（SystemEvents.DisplaySettingsChanged）→ 更新 env、重挂载；锁屏（SessionSwitch）→ 暂停输入与渲染
+//   - 托盘（开机自启 / 重新加载 / 退出）、单实例激活气泡
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Win32;
+using N = MijingXingyi.NativeMethods;
+using Timer = System.Windows.Forms.Timer;
+
+namespace MijingXingyi
+{
+    internal class HostContext : ApplicationContext
+    {
+        private const string APP_TITLE = "秘境星仪";
+        private const string RUN_KEY = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string RUN_VALUE = "秘境星仪";
+        private const string TRAY_TOOLTIP = "秘境星仪（壁纸层运行中，鼠标移到右下角可显示控制台）";
+        private const string BALLOON_TEXT = "已在桌面壁纸层运行。将鼠标移到屏幕右下角可显示控制台。";
+        private const string SINGLE_INSTANCE_ACTIVATE = "Local\\MijingXingyi_Activate";
+
+        private const int VERIFY_INTERVAL_MS = 4000;
+        private const int REBUILD_DELAY_MS = 600;
+        private const int REBUILD_DELAY_MAX_MS = 10000;
+        private const int REBUILD_FAIL_LOG_THROTTLE_MS = 10000;
+        private const int WHEEL_RETRY_INTERVAL_TICKS = 3; // verify 周期 4s → 约 12s 重试一次钩子
+        private const int ATTACH_DELAY_MS = 120;
+        private const int ATTACH_RETRY_UNVERIFIED_MS = 800;
+        private const int ATTACH_RETRY_ERROR_MS = 1000;
+        private const int ATTACH_MAX_UNVERIFIED_RETRIES = 10;
+        private const int ATTACH_MAX_ERROR_RETRIES = 20;
+        private const int INIT_RETRY_FIRST_MS = 1000;
+        private const int INIT_RETRY_MAX_MS = 5000;
+        private const int TRAY_CLICK_DELAY_MS = 500;
+
+        private readonly string exePath;
+        private readonly string appDir;
+        private readonly string userDataDir;
+        private readonly string preloadSource;
+        private readonly Icon appIcon;
+        private readonly MemoryStream iconStream;
+        private readonly Control uiInvoker;
+        private readonly InputForwarder input;
+        private readonly WheelHook wheelHook = new WheelHook();
+        private readonly JavaScriptSerializer json = new JavaScriptSerializer();
+
+        private EventWaitHandle activateEvent;
+        private RegisteredWaitHandle activateWait;
+
+        private NotifyIcon tray;
+        private ContextMenuStrip trayMenu;
+        private ToolStripMenuItem loginMenuItem;
+        private Timer trayClickTimer;
+
+        private WallpaperForm form;
+        private bool attached;
+        private string parentMode = "progman";
+        private bool isQuitting;
+        private bool locked;
+        private bool cleanedUp;
+        private int attachRetries;
+        private int initFailCount;
+        private int rebuildFailCount;
+        private int wheelRetryCountdown;
+        private readonly Dictionary<string, int> logThrottle = new Dictionary<string, int>();
+        private bool cdpProbed;
+        private bool cdpFallbackEnabled;
+        private EnvInfo env;
+
+        private Timer verifyTimer;
+        private Timer rebuildTimer;
+        private Timer attachTimer;
+        private Timer initRetryTimer;
+        private Timer startupTimer;
+        private Timer inputTimer;
+
+        public HostContext(EventWaitHandle sharedActivateEvent)
+        {
+            json.MaxJsonLength = int.MaxValue;
+
+            exePath = ResolveExePath();
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            appDir = Path.Combine(baseDir, "app");
+            userDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MijingXingyi", "WebView2");
+            preloadSource = LoadPreload();
+
+            Icon loadedIcon = null;
+            MemoryStream loadedStream = null;
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                loadedStream = new MemoryStream();
+                using (Stream s = asm.GetManifestResourceStream("mijing.icon.ico"))
+                {
+                    if (s != null) s.CopyTo(loadedStream);
+                }
+                if (loadedStream.Length > 0)
+                {
+                    loadedStream.Position = 0;
+                    loadedIcon = new Icon(loadedStream);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[tray] load embedded icon failed: " + ex.Message);
+            }
+            if (loadedIcon == null)
+            {
+                loadedIcon = SystemIcons.Application;
+                if (loadedStream != null) loadedStream.Dispose();
+                loadedStream = null;
+            }
+            appIcon = loadedIcon;
+            iconStream = loadedStream;
+
+            // UI 线程调度器（隐藏 Control）：跨线程回调统一走 BeginInvoke
+            uiInvoker = new Control();
+            uiInvoker.CreateControl();
+            if (SynchronizationContext.Current == null)
+            {
+                try { SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext()); }
+                catch (Exception) { }
+            }
+
+            env = BuildEnv();
+
+            input = new InputForwarder(
+                delegate
+                {
+                    WallpaperForm f = form;
+                    return attached && !isQuitting && !locked && f != null && !f.IsDisposed && !f.IsShutdown && f.IsCoreAlive();
+                },
+                delegate
+                {
+                    WallpaperForm f = form;
+                    return f != null ? f.Core : null;
+                },
+                delegate { return GetPrimaryBounds(); },
+                delegate(bool inside)
+                {
+                    PostToPage("{\"type\":\"hover\",\"inside\":" + (inside ? "true" : "false") + "}");
+                },
+                OnCdpError,
+                delegate(string msg) { Log.Verbose(msg); });
+            input.WheelHook = wheelHook;
+
+            // 单实例：等待第二实例的信号（由 Program 在拿到 Mutex 后立即创建并传入，避免竞态窗口）
+            if (sharedActivateEvent != null)
+            {
+                activateEvent = sharedActivateEvent;
+            }
+            else
+            {
+                activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, SINGLE_INSTANCE_ACTIVATE);
+            }
+            activateWait = ThreadPool.RegisterWaitForSingleObject(activateEvent, OnActivateSignaled, null, Timeout.Infinite, false);
+
+            inputTimer = new Timer();
+            inputTimer.Interval = InputForwarder.POLL_INTERVAL_MS;
+            inputTimer.Tick += OnInputTick;
+
+            verifyTimer = new Timer();
+            verifyTimer.Interval = VERIFY_INTERVAL_MS;
+            verifyTimer.Tick += OnVerifyTick;
+
+            try { SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged; }
+            catch (Exception ex) { Log.Warn("[host] subscribe DisplaySettingsChanged failed: " + ex.Message); }
+            try { SystemEvents.SessionSwitch += OnSessionSwitch; }
+            catch (Exception ex) { Log.Warn("[host] subscribe SessionSwitch failed: " + ex.Message); }
+
+            // 等消息循环启动后按旧版 whenReady 顺序启动
+            startupTimer = new Timer();
+            startupTimer.Interval = 10;
+            startupTimer.Tick += OnStartupTick;
+            startupTimer.Start();
+        }
+
+        // ---- 基础工具 ----
+
+        private static string ResolveExePath()
+        {
+            string p = null;
+            try { p = Assembly.GetExecutingAssembly().Location; } catch (Exception) { }
+            if (string.IsNullOrEmpty(p)) { try { p = Application.ExecutablePath; } catch (Exception) { } }
+            if (string.IsNullOrEmpty(p)) { try { p = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName; } catch (Exception) { } }
+            if (string.IsNullOrEmpty(p)) return "";
+            try { return Path.GetFullPath(p); } catch (Exception) { return p; }
+        }
+
+        private static string LoadPreload()
+        {
+            Assembly asm = Assembly.GetExecutingAssembly();
+            using (Stream s = asm.GetManifestResourceStream("xg.preload.js"))
+            {
+                if (s == null) throw new InvalidOperationException("嵌入资源 xg.preload.js 缺失（构建脚本需 /resource:native\\web\\preload.js,xg.preload.js）");
+                using (StreamReader r = new StreamReader(s, new UTF8Encoding(false), true))
+                {
+                    return r.ReadToEnd();
+                }
+            }
+        }
+
+        private static RectI GetPrimaryBounds()
+        {
+            try
+            {
+                Rectangle r = Screen.PrimaryScreen.Bounds;
+                return new RectI(r.Left, r.Top, r.Right, r.Bottom);
+            }
+            catch (Exception)
+            {
+                return new RectI(0, 0, WallpaperHost.ScreenWidth, WallpaperHost.ScreenHeight);
+            }
+        }
+
+        private static RectI GetPrimaryWorkArea()
+        {
+            try
+            {
+                Rectangle r = Screen.PrimaryScreen.WorkingArea;
+                return new RectI(r.Left, r.Top, r.Right, r.Bottom);
+            }
+            catch (Exception)
+            {
+                return GetPrimaryBounds();
+            }
+        }
+
+        private static EnvInfo BuildEnv()
+        {
+            EnvInfo e = new EnvInfo();
+            e.Bounds = GetPrimaryBounds();
+            e.WorkArea = GetPrimaryWorkArea();
+            return e;
+        }
+
+        private void UiPost(Action a)
+        {
+            if (a == null) return;
+            Control inv = uiInvoker;
+            if (inv == null || inv.IsDisposed) return;
+            try
+            {
+                if (inv.InvokeRequired) inv.BeginInvoke(a);
+                else a();
+            }
+            catch (Exception ex)
+            {
+                if (!isQuitting) Log.Error("[host] ui post failed: " + ex.Message);
+            }
+        }
+
+        private bool IsCurrent(WallpaperForm f)
+        {
+            return f != null && ReferenceEquals(form, f) && !f.IsDisposed && !f.IsShutdown && !isQuitting;
+        }
+
+        private void PostToPage(string jsonStr)
+        {
+            WallpaperForm f = form;
+            if (f == null) return;
+            f.PostJson(jsonStr);
+        }
+
+        private void SendShown()
+        {
+            PostToPage("{\"type\":\"shown\"}");
+        }
+
+        // 同类日志节流：首次必打，之后 intervalMs 内同 key 抑制
+        private bool ShouldLog(string key, int intervalMs)
+        {
+            int now = Environment.TickCount;
+            int last;
+            if (logThrottle.TryGetValue(key, out last))
+            {
+                if (unchecked(now - last) < intervalMs) return false;
+            }
+            logThrottle[key] = now;
+            return true;
+        }
+
+        private void StopAndDisposeTimer(ref Timer t)
+        {
+            Timer timer = t;
+            t = null;
+            if (timer == null) return;
+            try { timer.Stop(); } catch (Exception) { }
+            try { timer.Dispose(); } catch (Exception) { }
+        }
+
+        // ---- 启动 ----
+
+        private void OnStartupTick(object sender, EventArgs e)
+        {
+            try { startupTimer.Stop(); } catch (Exception) { }
+            try { startupTimer.Tick -= OnStartupTick; } catch (Exception) { }
+            try { startupTimer.Dispose(); } catch (Exception) { }
+            startupTimer = null;
+            if (isQuitting) return;
+
+            Log.Info("[host] startup exe=" + exePath + " appDir=" + appDir + " userDataDir=" + userDataDir);
+            // 对齐旧 whenReady 顺序：syncLoginItemPath → createTray → createWallpaperWindow → startVerifyLoop → startWheelHook
+            SyncLoginItemPath();
+            CreateTray();
+            CreateWallpaperWindow();
+            StartVerifyLoop();
+            wheelHook.Start();
+        }
+
+        // ---- 壁纸窗口生命周期 ----
+
+        private void CreateWallpaperWindow()
+        {
+            if (isQuitting || form != null) return;
+            EnvInfo e = BuildEnv();
+            env = e;
+            WallpaperForm f = new WallpaperForm(e, appDir, preloadSource);
+            f.PageMessage += OnPageMessage;
+            f.NavigationStarted += OnNavigationStarted;
+            f.NavigationSucceeded += OnNavigationSucceeded;
+            f.NavigationFailedPermanently += OnNavigationFailedPermanently;
+            f.ProcessFailedEvt += OnProcessFailed;
+            form = f;
+            attached = false;
+            parentMode = "progman";
+            attachRetries = 0;
+            cdpProbed = false;
+            cdpFallbackEnabled = false;
+            Log.Info("[wallpaper] creating wallpaper window");
+            StartInitAsync(f);
+        }
+
+        private async void StartInitAsync(WallpaperForm f)
+        {
+            string err = null;
+            try
+            {
+                err = await f.InitializeAsync(userDataDir);
+            }
+            catch (Exception ex)
+            {
+                err = ex.GetType().Name + ": " + ex.Message;
+            }
+            if (isQuitting || !IsCurrent(f)) return;
+            if (err != null)
+            {
+                Log.Error("[wallpaper] webview2 init failed: " + err);
+                initFailCount++;
+                int delay = InitRetryDelay(initFailCount);
+                DestroyWallpaperWindow();
+                if (isQuitting) return;
+                ScheduleInitRetry(delay);
+                return;
+            }
+            initFailCount = 0;
+            Log.Info("[wallpaper] webview2 initialized; scheduling attach");
+            if (!cdpProbed)
+            {
+                cdpProbed = true;
+                StartProbeCdp(f);
+            }
+            ScheduleAttach(ATTACH_DELAY_MS);
+        }
+
+        private static int InitRetryDelay(int failCount)
+        {
+            int delay = INIT_RETRY_FIRST_MS;
+            for (int i = 1; i < failCount && delay < INIT_RETRY_MAX_MS; i++)
+            {
+                delay *= 2;
+            }
+            if (delay > INIT_RETRY_MAX_MS) delay = INIT_RETRY_MAX_MS;
+            return delay;
+        }
+
+        private async void StartProbeCdp(WallpaperForm f)
+        {
+            bool ok = false;
+            try
+            {
+                ok = await f.ProbeCdpAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[web] CDP probe exception: " + ex.Message);
+            }
+            if (!IsCurrent(f)) return;
+            Log.Info("[web] CDP input channel probe: " + (ok ? "ok" : "unavailable"));
+        }
+
+        private void ScheduleInitRetry(int delay)
+        {
+            if (isQuitting) return;
+            if (initRetryTimer == null)
+            {
+                initRetryTimer = new Timer();
+                initRetryTimer.Tick += OnInitRetryTick;
+            }
+            initRetryTimer.Stop();
+            initRetryTimer.Interval = delay < 1 ? 1 : delay;
+            initRetryTimer.Start();
+            Log.Info("[wallpaper] retry webview2 init in " + delay + "ms");
+        }
+
+        private void OnInitRetryTick(object sender, EventArgs e)
+        {
+            try { initRetryTimer.Stop(); } catch (Exception) { }
+            if (isQuitting) return;
+            if (form != null) return;
+            Log.Info("[wallpaper] retrying webview2 initialization");
+            CreateWallpaperWindow();
+        }
+
+        private void ScheduleAttach(int delay)
+        {
+            if (isQuitting) return;
+            if (attachTimer == null)
+            {
+                attachTimer = new Timer();
+                attachTimer.Tick += OnAttachTimerTick;
+            }
+            attachTimer.Stop();
+            attachTimer.Interval = delay < 1 ? 1 : delay;
+            attachTimer.Start();
+            Log.Verbose("[wallpaper] attach scheduled in " + delay + "ms");
+        }
+
+        private void OnAttachTimerTick(object sender, EventArgs e)
+        {
+            try { attachTimer.Stop(); } catch (Exception) { }
+            AttachNow();
+        }
+
+        private void AttachNow()
+        {
+            if (isQuitting) return;
+            WallpaperForm f = form;
+            if (f == null || f.IsDisposed || f.IsShutdown) return;
+            if (!f.IsCoreAlive()) return;
+
+            if (attached)
+            {
+                VerifyResult cur = WallpaperHost.Verify(f.Handle, parentMode);
+                if (cur.Ok) return;
+            }
+
+            try
+            {
+                AttachInfo info = WallpaperHost.Attach(f.Handle, "progman");
+                parentMode = string.IsNullOrEmpty(info.ParentMode) ? "progman" : info.ParentMode;
+                VerifyResult v = WallpaperHost.Verify(f.Handle, parentMode);
+                attached = v.Ok;
+                if (v.Ok)
+                {
+                    attachRetries = 0;
+                    rebuildFailCount = 0;
+                    StartInput();
+                    SendShown();
+                    Log.Info("[wallpaper] attach " + info.ToJson(true, v.Reasons));
+                }
+                else
+                {
+                    StopInput("attach-unverified");
+                    Log.Warn("[wallpaper] attach " + info.ToJson(false, v.Reasons));
+                    if (attachRetries < ATTACH_MAX_UNVERIFIED_RETRIES)
+                    {
+                        attachRetries++;
+                        ScheduleAttach(ATTACH_RETRY_UNVERIFIED_MS);
+                    }
+                    else
+                    {
+                        Log.Warn("[wallpaper] attach unverified after retries; rebuilding");
+                        ScheduleRebuild();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                attached = false;
+                StopInput("attach-failed");
+                Log.Error("[wallpaper] attach failed: " + ex.Message);
+                if (attachRetries < ATTACH_MAX_ERROR_RETRIES)
+                {
+                    attachRetries++;
+                    ScheduleAttach(ATTACH_RETRY_ERROR_MS);
+                }
+                else
+                {
+                    ScheduleRebuild();
+                }
+            }
+        }
+
+        private static int RebuildDelay(int failCount)
+        {
+            int delay = REBUILD_DELAY_MS;
+            for (int i = 0; i < failCount && delay < REBUILD_DELAY_MAX_MS; i++)
+            {
+                delay *= 2;
+                if (delay > REBUILD_DELAY_MAX_MS) delay = REBUILD_DELAY_MAX_MS;
+            }
+            return delay;
+        }
+
+        private void ScheduleRebuild()
+        {
+            if (isQuitting) return;
+            if (rebuildTimer != null && rebuildTimer.Enabled) return;
+            int delay = RebuildDelay(rebuildFailCount);
+            if (rebuildFailCount < 30) rebuildFailCount++;
+            if (rebuildTimer == null)
+            {
+                rebuildTimer = new Timer();
+                rebuildTimer.Tick += OnRebuildTimerTick;
+            }
+            rebuildTimer.Interval = delay;
+            rebuildTimer.Start();
+            if (ShouldLog("rebuild-sched", REBUILD_FAIL_LOG_THROTTLE_MS))
+            {
+                Log.Info("[wallpaper] rebuild scheduled in " + delay + "ms (consecutive=" + rebuildFailCount + ")");
+            }
+            else
+            {
+                Log.Verbose("[wallpaper] rebuild scheduled in " + delay + "ms (consecutive=" + rebuildFailCount + ")");
+            }
+        }
+
+        private void OnRebuildTimerTick(object sender, EventArgs e)
+        {
+            try { rebuildTimer.Stop(); } catch (Exception) { }
+            if (isQuitting) return;
+            if (ShouldLog("rebuild-run", REBUILD_FAIL_LOG_THROTTLE_MS))
+            {
+                Log.Info("[wallpaper] rebuilding wallpaper window (backoff=" + RebuildDelay(rebuildFailCount) + "ms)");
+            }
+            else
+            {
+                Log.Verbose("[wallpaper] rebuilding wallpaper window");
+            }
+            DestroyWallpaperWindow();
+            CreateWallpaperWindow();
+        }
+
+        private void DestroyWallpaperWindow()
+        {
+            WallpaperForm f = form;
+            form = null;
+            attached = false;
+            StopInput("destroy");
+            input.ResetPanelState();
+            if (f != null)
+            {
+                try
+                {
+                    f.PageMessage -= OnPageMessage;
+                    f.NavigationStarted -= OnNavigationStarted;
+                    f.NavigationSucceeded -= OnNavigationSucceeded;
+                    f.NavigationFailedPermanently -= OnNavigationFailedPermanently;
+                    f.ProcessFailedEvt -= OnProcessFailed;
+                }
+                catch (Exception) { }
+                try { WallpaperHost.RefreshDesktop(); } catch (Exception) { }
+                try { f.ShutdownAndDispose(); } catch (Exception ex) { Log.Warn("[wallpaper] dispose failed: " + ex.Message); }
+                try { WallpaperHost.RefreshDesktop(); } catch (Exception) { }
+            }
+        }
+
+        private void StartInput()
+        {
+            if (isQuitting || locked) return;
+            if (inputTimer != null && !inputTimer.Enabled) inputTimer.Start();
+            input.Start();
+        }
+
+        private void StopInput(string reason)
+        {
+            if (inputTimer != null && inputTimer.Enabled) inputTimer.Stop();
+            input.Stop(reason);
+        }
+
+        private void OnInputTick(object sender, EventArgs e)
+        {
+            if (isQuitting || locked) return;
+            try { input.Tick(); } catch (Exception ex) { Log.Error("[input] tick failed: " + ex.Message); }
+        }
+
+        // ---- 自检 ----
+
+        private void StartVerifyLoop()
+        {
+            if (verifyTimer == null)
+            {
+                verifyTimer = new Timer();
+                verifyTimer.Interval = VERIFY_INTERVAL_MS;
+                verifyTimer.Tick += OnVerifyTick;
+            }
+            verifyTimer.Start();
+            Log.Info("[wallpaper] verify loop started (" + VERIFY_INTERVAL_MS + "ms)");
+        }
+
+        private void OnVerifyTick(object sender, EventArgs e)
+        {
+            if (isQuitting || locked) return;
+            RetryWheelHookIfNeeded();
+            WallpaperForm f = form;
+            if (f == null || f.IsDisposed || !N.IsWindow(f.Handle))
+            {
+                if (ShouldLog("verify-window", REBUILD_FAIL_LOG_THROTTLE_MS))
+                {
+                    Log.Warn("[wallpaper] verify failed: window missing");
+                }
+                ScheduleRebuild();
+                return;
+            }
+            if (!f.IsCoreAlive())
+            {
+                if (ShouldLog("verify-core", REBUILD_FAIL_LOG_THROTTLE_MS))
+                {
+                    Log.Warn("[wallpaper] verify failed: webview2 not alive");
+                }
+                ScheduleRebuild();
+                return;
+            }
+            if (!attached) return;
+
+            VerifyResult v = WallpaperHost.Verify(f.Handle, parentMode);
+            RectI r = v.Info != null ? v.Info.Rect : null;
+            int sw = v.Info != null ? v.Info.ScreenWidth : WallpaperHost.ScreenWidth;
+            int sh = v.Info != null ? v.Info.ScreenHeight : WallpaperHost.ScreenHeight;
+            bool rectOk = r != null && r.Left == 0 && r.Top == 0 && r.Width == sw && r.Height == sh;
+            if (!v.Ok || !rectOk)
+            {
+                if (ShouldLog("verify-attach", REBUILD_FAIL_LOG_THROTTLE_MS))
+                {
+                    string infoJson = v.Info != null ? v.Info.ToJson(v.Reasons) : "{\"reasons\":[" + JoinReasons(v.Reasons) + "]}";
+                    Log.Warn("[wallpaper] verify failed: " + infoJson + " rectOk=" + (rectOk ? "true" : "false"));
+                }
+                ScheduleRebuild();
+            }
+        }
+
+        // 滚轮钩子失败后按 verify 周期节流重试（非阻塞 Start，线程内自行清理失败状态）
+        private void RetryWheelHookIfNeeded()
+        {
+            if (wheelHook.IsActive) return;
+            if (wheelRetryCountdown > 0)
+            {
+                wheelRetryCountdown--;
+                return;
+            }
+            wheelRetryCountdown = WHEEL_RETRY_INTERVAL_TICKS - 1;
+            if (ShouldLog("wheel-retry", REBUILD_FAIL_LOG_THROTTLE_MS))
+            {
+                Log.Info("[wheel] hook inactive; retrying start");
+            }
+            wheelHook.Start();
+        }
+
+        private static string JoinReasons(List<string> reasons)
+        {
+            if (reasons == null || reasons.Count == 0) return "";
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < reasons.Count; i++)
+            {
+                if (i > 0) sb.Append(",");
+                sb.Append("\"").Append(JsonUtil.Escape(reasons[i])).Append("\"");
+            }
+            return sb.ToString();
+        }
+
+        // ---- 页面消息 ----
+
+        private void OnNavigationStarted()
+        {
+            // 对应旧 did-start-loading
+            input.ResetPanelState();
+        }
+
+        private void OnNavigationSucceeded()
+        {
+            // 成功导航：重置重建退避计数
+            rebuildFailCount = 0;
+            // 对应旧 did-finish-load：若已挂载则再次触发页面控制台显示计时
+            if (attached && !isQuitting && IsCurrent(form)) SendShown();
+        }
+
+        private void OnNavigationFailedPermanently()
+        {
+            if (ShouldLog("nav-failed", REBUILD_FAIL_LOG_THROTTLE_MS))
+            {
+                Log.Warn("[wallpaper] navigation failed permanently; scheduling rebuild");
+            }
+            ScheduleRebuild();
+        }
+
+        private void OnProcessFailed()
+        {
+            if (ShouldLog("process-failed", REBUILD_FAIL_LOG_THROTTLE_MS))
+            {
+                Log.Warn("[wallpaper] process failed event; scheduling rebuild");
+            }
+            ScheduleRebuild();
+        }
+
+        private void OnPageMessage(string rawJson)
+        {
+            if (isQuitting) return;
+            Dictionary<string, object> msg = null;
+            try
+            {
+                msg = json.DeserializeObject(rawJson) as Dictionary<string, object>;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[page] invalid message json: " + ex.Message);
+                return;
+            }
+            if (msg == null) return;
+            object typeObj;
+            msg.TryGetValue("type", out typeObj);
+            string type = typeObj as string;
+            if (type == "state")
+            {
+                OnPageState(msg);
+            }
+            else if (type == "log")
+            {
+                string level = null;
+                string message = null;
+                object o;
+                if (msg.TryGetValue("level", out o)) level = o as string;
+                if (msg.TryGetValue("message", out o)) message = o as string;
+                if (message == null) message = "";
+                if (level == "error") Log.Warn("[renderer:error] " + message);
+                else if (level == "warn") Log.Warn("[renderer:warn] " + message);
+                else Log.Verbose("[renderer] " + message);
+            }
+        }
+
+        private void OnPageState(Dictionary<string, object> msg)
+        {
+            bool visible = true;
+            bool collapsed = false;
+            object o;
+            if (msg.TryGetValue("visible", out o) && o is bool) visible = (bool)o;
+            if (msg.TryGetValue("collapsed", out o) && o is bool) collapsed = (bool)o;
+
+            List<RectD> rects = new List<RectD>();
+            if (msg.TryGetValue("hitRects", out o))
+            {
+                object[] arr = o as object[];
+                if (arr != null)
+                {
+                    for (int i = 0; i < arr.Length; i++)
+                    {
+                        Dictionary<string, object> d = arr[i] as Dictionary<string, object>;
+                        if (d == null) continue;
+                        double x, y, w, h;
+                        if (TryNum(d, "x", out x) && TryNum(d, "y", out y) && TryNum(d, "w", out w) && TryNum(d, "h", out h))
+                        {
+                            rects.Add(new RectD(x, y, w, h));
+                        }
+                    }
+                }
+            }
+
+            bool hasHot = false;
+            RectD hot = new RectD();
+            if (msg.TryGetValue("hotRect", out o))
+            {
+                Dictionary<string, object> hd = o as Dictionary<string, object>;
+                if (hd != null)
+                {
+                    double x, y, w, h;
+                    if (TryNum(hd, "x", out x) && TryNum(hd, "y", out y) && TryNum(hd, "w", out w) && TryNum(hd, "h", out h))
+                    {
+                        hasHot = true;
+                        hot = new RectD(x, y, w, h);
+                    }
+                }
+            }
+
+            double vw = 0;
+            double vh = 0;
+            if (msg.TryGetValue("viewport", out o))
+            {
+                Dictionary<string, object> vd = o as Dictionary<string, object>;
+                if (vd != null)
+                {
+                    TryNum(vd, "w", out vw);
+                    TryNum(vd, "h", out vh);
+                }
+            }
+
+            input.UpdatePanelState(visible, collapsed, rects, hasHot, hot, vw, vh);
+        }
+
+        private static bool TryNum(Dictionary<string, object> d, string key, out double value)
+        {
+            value = 0;
+            if (d == null) return false;
+            object o;
+            if (!d.TryGetValue(key, out o) || o == null) return false;
+            try
+            {
+                if (o is int) value = (int)o;
+                else if (o is long) value = (long)o;
+                else if (o is double) value = (double)o;
+                else if (o is float) value = (float)o;
+                else if (o is decimal) value = (double)(decimal)o;
+                else return false;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            return !double.IsNaN(value) && !double.IsInfinity(value);
+        }
+
+        // ---- CDP 失败降级 ----
+
+        private void OnCdpError(string message)
+        {
+            Log.Warn("[input][cdp] " + message);
+            UiPost(EnableCdpFallback);
+        }
+
+        private void EnableCdpFallback()
+        {
+            if (isQuitting || cdpFallbackEnabled) return;
+            WallpaperForm f = form;
+            if (f == null || f.Core == null) return;
+            try
+            {
+                if (!f.Core.Settings.AreDevToolsEnabled)
+                {
+                    f.Core.Settings.AreDevToolsEnabled = true;
+                    cdpFallbackEnabled = true;
+                    Log.Info("[web] AreDevToolsEnabled forced true: CDP input forwarding requires devtools protocol");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[web] enabling devtools failed: " + ex.Message);
+            }
+        }
+
+        // ---- 显示设置 / 会话切换 ----
+
+        private void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            Log.Info("[display] DisplaySettingsChanged event");
+            UiPost(HandleDisplayChanged);
+        }
+
+        private void HandleDisplayChanged()
+        {
+            if (isQuitting) return;
+            EnvInfo newEnv = BuildEnv();
+            Log.Info("[display] settings changed bounds=" + newEnv.Bounds.Width + "x" + newEnv.Bounds.Height
+                + "@" + newEnv.Bounds.Left + "," + newEnv.Bounds.Top
+                + " workArea=" + newEnv.WorkArea.Width + "x" + newEnv.WorkArea.Height);
+            env = newEnv;
+            WallpaperForm f = form;
+            if (f == null || f.IsDisposed || f.IsShutdown)
+            {
+                ScheduleRebuild();
+                return;
+            }
+            UpdateEnvAsync(f, newEnv);
+            if (!attached)
+            {
+                try
+                {
+                    f.Bounds = new Rectangle(newEnv.Bounds.Left, newEnv.Bounds.Top, newEnv.Bounds.Width, newEnv.Bounds.Height);
+                }
+                catch (Exception) { }
+                ScheduleAttach(50);
+                return;
+            }
+            try
+            {
+                AttachInfo info = WallpaperHost.Attach(f.Handle, "progman");
+                parentMode = string.IsNullOrEmpty(info.ParentMode) ? "progman" : info.ParentMode;
+                VerifyResult v = WallpaperHost.Verify(f.Handle, parentMode);
+                attached = v.Ok;
+                if (!attached)
+                {
+                    Log.Warn("[display] re-attach unverified: " + info.ToJson(false, v.Reasons));
+                    StopInput("display-unverified");
+                    ScheduleRebuild();
+                    return;
+                }
+                rebuildFailCount = 0;
+                Log.Info("[display] re-attached " + info.ToJson(true, v.Reasons));
+                if (!locked) StartInput();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[display] re-attach failed: " + ex.Message);
+                attached = false;
+                StopInput("display-attach-failed");
+                ScheduleRebuild();
+            }
+        }
+
+        private async void UpdateEnvAsync(WallpaperForm f, EnvInfo newEnv)
+        {
+            try
+            {
+                await f.UpdateEnvAsync(newEnv);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[display] env update failed: " + ex.Message);
+            }
+        }
+
+        private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            SessionSwitchReason reason = e.Reason;
+            UiPost(delegate { HandleSessionSwitch(reason); });
+        }
+
+        private static bool IsLockReason(SessionSwitchReason r)
+        {
+            return r == SessionSwitchReason.SessionLock
+                || r == SessionSwitchReason.RemoteDisconnect
+                || r == SessionSwitchReason.ConsoleDisconnect;
+        }
+
+        private static bool IsUnlockReason(SessionSwitchReason r)
+        {
+            return r == SessionSwitchReason.SessionUnlock
+                || r == SessionSwitchReason.RemoteConnect
+                || r == SessionSwitchReason.ConsoleConnect;
+        }
+
+        private void HandleSessionSwitch(SessionSwitchReason reason)
+        {
+            if (isQuitting) return;
+            if (IsLockReason(reason))
+            {
+                if (locked) return;
+                locked = true;
+                StopInput("session-lock");
+                WallpaperForm f = form;
+                if (f != null && !f.IsDisposed)
+                {
+                    try { f.SetWebViewVisible(false); } catch (Exception) { }
+                }
+                Log.Info("[session] paused (" + reason + ")");
+            }
+            else if (IsUnlockReason(reason))
+            {
+                if (!locked) return;
+                locked = false;
+                WallpaperForm f = form;
+                if (f == null || f.IsDisposed || f.IsShutdown || !N.IsWindow(f.Handle) || !f.IsCoreAlive())
+                {
+                    Log.Info("[session] resumed (" + reason + ") but window/webview unavailable; scheduling rebuild");
+                    ScheduleRebuild();
+                    return;
+                }
+                try { f.SetWebViewVisible(true); } catch (Exception) { }
+                if (attached)
+                {
+                    VerifyResult v = WallpaperHost.Verify(f.Handle, parentMode);
+                    if (v.Ok)
+                    {
+                        StartInput();
+                    }
+                    else
+                    {
+                        Log.Warn("[session] verify failed after resume: " + (v.Info != null ? v.Info.ToJson(v.Reasons) : "info=null"));
+                        ScheduleRebuild();
+                    }
+                }
+                else
+                {
+                    ScheduleAttach(50);
+                }
+                Log.Info("[session] resumed (" + reason + ")");
+            }
+        }
+
+        // ---- 托盘 ----
+
+        private void CreateTray()
+        {
+            if (tray != null) return;
+            trayMenu = new ContextMenuStrip();
+
+            loginMenuItem = new ToolStripMenuItem("开机自启");
+            loginMenuItem.CheckOnClick = true;
+            loginMenuItem.Click += OnLoginMenuClick;
+
+            ToolStripMenuItem reloadItem = new ToolStripMenuItem("重新加载");
+            reloadItem.Click += delegate { ReloadCurrent(); };
+
+            ToolStripMenuItem quitItem = new ToolStripMenuItem("退出");
+            quitItem.Click += delegate { QuitApp(); };
+
+            trayMenu.Items.Add(loginMenuItem);
+            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add(reloadItem);
+            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add(quitItem);
+            trayMenu.Opening += delegate
+            {
+                try
+                {
+                    if (loginMenuItem != null) loginMenuItem.Checked = IsLoginItemEnabled();
+                }
+                catch (Exception) { }
+            };
+
+            trayClickTimer = new Timer();
+            trayClickTimer.Interval = TRAY_CLICK_DELAY_MS;
+            trayClickTimer.Tick += OnTrayClickTimerTick;
+
+            tray = new NotifyIcon();
+            tray.Icon = appIcon;
+            tray.Text = TRAY_TOOLTIP;
+            tray.ContextMenuStrip = trayMenu;
+            tray.MouseClick += OnTrayMouseClick;
+            tray.Visible = true;
+            Log.Info("[tray] created");
+        }
+
+        private void OnTrayMouseClick(object sender, MouseEventArgs e)
+        {
+            if (isQuitting) return;
+            if (e.Button == MouseButtons.Left)
+            {
+                if (trayClickTimer == null) return;
+                if (trayClickTimer.Enabled) return; // 等待期间重复左键点击忽略
+                trayClickTimer.Stop();
+                trayClickTimer.Start();
+            }
+            else if (e.Button == MouseButtons.Right)
+            {
+                // 右键：取消挂起的左键延迟弹出；ContextMenuStrip 由 NotifyIcon 自动弹出
+                if (trayClickTimer != null) trayClickTimer.Stop();
+                Log.Info("[tray] right-click -> popup menu");
+            }
+        }
+
+        private void OnTrayClickTimerTick(object sender, EventArgs e)
+        {
+            try { trayClickTimer.Stop(); } catch (Exception) { }
+            if (isQuitting || tray == null || trayMenu == null) return;
+            Log.Info("[tray] click -> popup menu");
+            try
+            {
+                trayMenu.Show(Cursor.Position);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[tray] show menu failed: " + ex.Message);
+            }
+        }
+
+        private void ReloadCurrent()
+        {
+            Log.Info("[tray] reload wallpaper");
+            WallpaperForm f = form;
+            if (f == null || f.IsDisposed || f.IsShutdown)
+            {
+                ScheduleRebuild();
+                return;
+            }
+            input.ResetPanelState();
+            f.ReloadPage();
+        }
+
+        // ---- 开机自启（HKCU Run，对齐旧版 loginItemSettings） ----
+
+        private static string QuotePath(string path)
+        {
+            return "\"" + path + "\"";
+        }
+
+        private string ReadLoginItemValue()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RUN_KEY, false))
+                {
+                    if (k == null) return null;
+                    object v = k.GetValue(RUN_VALUE);
+                    return v as string;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[tray] read login item failed: " + ex.Message);
+                return null;
+            }
+        }
+
+        private bool IsLoginItemEnabled()
+        {
+            string v = ReadLoginItemValue();
+            return !string.IsNullOrEmpty(v);
+        }
+
+        private void SetLoginItem(bool want)
+        {
+            string expected = QuotePath(exePath);
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RUN_KEY))
+                {
+                    if (k == null) throw new InvalidOperationException("无法打开 Run 注册表键");
+                    if (want) k.SetValue(RUN_VALUE, expected, RegistryValueKind.String);
+                    else k.DeleteValue(RUN_VALUE, false);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[tray] login item update failed: " + ex.Message);
+            }
+            bool actual = IsLoginItemEnabled();
+            if (actual != want)
+            {
+                Log.Warn("[tray] login item: not applied (want=" + (want ? "true" : "false")
+                    + " actual=" + (actual ? "true" : "false") + ") exe=" + exePath);
+            }
+            else
+            {
+                Log.Info("[tray] login item: " + (want ? "enabled" : "disabled") + " exe=" + exePath);
+            }
+            if (loginMenuItem != null)
+            {
+                try { loginMenuItem.Checked = actual; } catch (Exception) { }
+            }
+        }
+
+        private void OnLoginMenuClick(object sender, EventArgs e)
+        {
+            bool want = loginMenuItem != null && loginMenuItem.Checked;
+            SetLoginItem(want);
+        }
+
+        private void SyncLoginItemPath()
+        {
+            if (!IsLoginItemEnabled()) return;
+            string expected = QuotePath(exePath);
+            string actual = ReadLoginItemValue();
+            if (actual == expected) return;
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RUN_KEY, true))
+                {
+                    if (k != null) k.SetValue(RUN_VALUE, expected, RegistryValueKind.String);
+                }
+                Log.Info("[tray] login item path synced exe=" + exePath);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[tray] login item path sync failed: " + ex.Message);
+            }
+        }
+
+        // ---- 单实例 ----
+
+        private void OnActivateSignaled(object state, bool timedOut)
+        {
+            if (timedOut || isQuitting) return;
+            Log.Info("[single-instance] second launch detected");
+            UiPost(delegate
+            {
+                if (isQuitting) return;
+                try
+                {
+                    if (tray != null) tray.ShowBalloonTip(5000, APP_TITLE, BALLOON_TEXT, ToolTipIcon.Info);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("[single-instance] balloon failed: " + ex.Message);
+                }
+            });
+        }
+
+        // ---- 退出 ----
+
+        private void QuitApp()
+        {
+            if (isQuitting) return;
+            Log.Info("[host] quit requested");
+            isQuitting = true;
+            Cleanup();
+            try { ExitThread(); } catch (Exception) { }
+        }
+
+        private void Cleanup()
+        {
+            if (cleanedUp) return;
+            cleanedUp = true;
+
+            StopAndDisposeTimer(ref verifyTimer);
+            StopAndDisposeTimer(ref rebuildTimer);
+            StopAndDisposeTimer(ref attachTimer);
+            StopAndDisposeTimer(ref initRetryTimer);
+            StopAndDisposeTimer(ref inputTimer);
+            StopAndDisposeTimer(ref startupTimer);
+
+            try { SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged; } catch (Exception) { }
+            try { SystemEvents.SessionSwitch -= OnSessionSwitch; } catch (Exception) { }
+
+            try { input.Stop("quit"); } catch (Exception) { }
+            try { wheelHook.Stop("quit"); } catch (Exception) { }
+
+            try { DestroyWallpaperWindow(); } catch (Exception) { }
+
+            if (trayClickTimer != null)
+            {
+                try { trayClickTimer.Stop(); } catch (Exception) { }
+                try { trayClickTimer.Tick -= OnTrayClickTimerTick; } catch (Exception) { }
+                try { trayClickTimer.Dispose(); } catch (Exception) { }
+                trayClickTimer = null;
+            }
+            if (tray != null)
+            {
+                try { tray.Visible = false; } catch (Exception) { }
+                try { tray.MouseClick -= OnTrayMouseClick; } catch (Exception) { }
+                try { tray.Icon = null; } catch (Exception) { }
+                try { tray.Dispose(); } catch (Exception) { }
+                tray = null;
+            }
+            if (trayMenu != null)
+            {
+                try { trayMenu.Dispose(); } catch (Exception) { }
+                trayMenu = null;
+                loginMenuItem = null;
+            }
+
+            try { if (activateWait != null) activateWait.Unregister(null); } catch (Exception) { }
+            activateWait = null;
+            try { if (activateEvent != null) activateEvent.Close(); } catch (Exception) { }
+            activateEvent = null;
+
+            try { WallpaperHost.RefreshDesktop(); } catch (Exception) { }
+
+            if (appIcon != null && !ReferenceEquals(appIcon, SystemIcons.Application))
+            {
+                try { appIcon.Dispose(); } catch (Exception) { }
+            }
+            if (iconStream != null)
+            {
+                try { iconStream.Dispose(); } catch (Exception) { }
+            }
+            Log.Info("[host] exit");
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !cleanedUp)
+            {
+                isQuitting = true;
+                try { Cleanup(); }
+                catch (Exception ex) { Log.Error("[host] cleanup exception: " + ex.Message); }
+            }
+            if (disposing && uiInvoker != null && !uiInvoker.IsDisposed)
+            {
+                try { uiInvoker.Dispose(); } catch (Exception) { }
+            }
+            try { base.Dispose(disposing); } catch (Exception) { }
+        }
+    }
+}

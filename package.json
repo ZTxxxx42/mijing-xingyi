@@ -1,79 +1,14 @@
 {
   "name": "mijing-xingyi",
-  "version": "1.3.1",
-  "description": "秘境星仪 — 基于 Three.js 的桌面 3D 动态壁纸应用（Electron 桌面版）",
-  "main": "electron/main.js",
+  "version": "2.0.0",
+  "description": "秘境星仪 — 基于 Three.js 的桌面 3D 动态壁纸应用（C# 原生宿主 + 系统 WebView2）",
   "private": true,
   "author": "秘境星仪",
   "license": "MIT",
   "scripts": {
-    "start": "electron .",
-    "icon": "python scripts/gen-icon.py",
-    "dist:msi": "electron-builder --win msi --x64",
-    "pack": "electron-builder --dir"
-  },
-  "devDependencies": {
-    "electron": "45.8.2",
-    "electron-builder": "26.18.0"
-  },
-  "build": {
-    "appId": "com.mijing.xingyi",
-    "productName": "秘境星仪",
-    "copyright": "Copyright © 2026 秘境星仪",
-    "directories": {
-      "output": "release",
-      "buildResources": "build"
-    },
-    "files": [
-      "electron/**/*",
-      "app/**/*",
-      "package.json",
-      "!**/*.map",
-      "!**/*.md",
-      "!**/.DS_Store",
-      "!**/Thumbs.db"
-    ],
-    "npmRebuild": false,
-    "afterPack": "scripts/afterPack.js",
-    "electronLanguages": [
-      "zh-CN",
-      "en-US"
-    ],
-    "asar": true,
-    "asarUnpack": [
-      "node_modules/koffi/**",
-      "node_modules/@koromix/**",
-      "node_modules/uiohook-napi/**",
-      "**/*.node"
-    ],
-    "win": {
-      "target": [
-        {
-          "target": "msi",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "electron/icon.ico",
-      "artifactName": "${productName}-${version}-x64.${ext}"
-    },
-    "msi": {
-      "oneClick": false,
-      "perMachine": false,
-      "runAfterFinish": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "秘境星仪",
-      "upgradeCode": "3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70",
-      "additionalLightArgs": [
-        "-cultures:zh-cn",
-        "-dcl:high"
-      ]
-    }
-  },
-  "dependencies": {
-    "koffi": "^3.5.1",
-    "uiohook-napi": "^1.5.5"
+    "build:native": "pwsh -NoProfile -File scripts/build-native.ps1",
+    "build:msi": "pwsh -NoProfile -File scripts/build-msi.ps1",
+    "smoke": "node scripts/smoke.js",
+    "icon": "python scripts/gen-icon.py"
   }
 }

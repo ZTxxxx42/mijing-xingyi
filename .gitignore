@@ -1,6 +1,12 @@
 node_modules/
 dist/
 release/
+.cache/
+.tmp-wv2/
+.tmp-*/
+installer/obj/
+*.wixobj
+*.wixpdb
 *.log
 .DS_Store
 Thumbs.db
