@@ -93,6 +93,8 @@ function loadApi() {
   });
   // 仅声明结构体名，供 GetWindowRect 出参使用
   void RECT;
+  // POINT，供 WindowFromPoint（按值传参）使用
+  koffi.struct('XgPoint', { x: 'int32_t', y: 'int32_t' });
 
   api = {
     GetShellWindow: user32.func('void * __stdcall GetShellWindow()'),
@@ -126,6 +128,8 @@ function loadApi() {
     ),
     ShowWindow: user32.func('bool __stdcall ShowWindow(void *hWnd, int nCmdShow)'),
     GetClassNameW: user32.func('int __stdcall GetClassNameW(void *hWnd, uint16_t *lpClassName, int nMaxCount)'),
+    GetAsyncKeyState: user32.func('int16_t __stdcall GetAsyncKeyState(int vKey)'),
+    WindowFromPoint: user32.func('void * __stdcall WindowFromPoint(XgPoint pt)'),
   };
   return api;
 }
@@ -742,6 +746,51 @@ function getWindowInfo(win) {
   };
 }
 
+// ---- 输入转发辅助（主进程 60Hz 轮询 / 滚轮钩子调用）----
+
+const VK_LBUTTON = 0x01;
+
+/** 物理左键当前是否按下（GetAsyncKeyState 返回 SHORT，最高位为 1 表示按下）。 */
+function isLeftButtonDown() {
+  try {
+    const v = loadApi().GetAsyncKeyState(VK_LBUTTON);
+    return (Number(v) & 0x8000) !== 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 判断物理屏幕坐标 (x, y) 处最上层窗口的根窗口是否为桌面（Progman / WorkerW）。
+ * 仅当光标确实位于桌面层（而非任务栏、其它应用窗口、右键菜单）时才转发输入，
+ * 避免用户在浏览器/终端里拖拽或滚轮时误操作壁纸。
+ * @param {number} xPhysical 物理像素 X
+ * @param {number} yPhysical 物理像素 Y
+ */
+function desktopHitAt(xPhysical, yPhysical) {
+  try {
+    const a = loadApi();
+    const hwnd = toBig(a.WindowFromPoint({ x: Math.round(xPhysical), y: Math.round(yPhysical) }));
+    if (!hwnd) return { hwnd: '0x0', root: '0x0', rootClass: '', isDesktop: false };
+    const root = toBig(a.GetAncestor(ptr(hwnd), GA_ROOT));
+    const rootClass = getClassName(root);
+    return {
+      hwnd: hex(hwnd),
+      root: hex(root),
+      rootClass,
+      isDesktop: rootClass === 'Progman' || rootClass === 'WorkerW',
+    };
+  } catch (err) {
+    return {
+      hwnd: '0x0',
+      root: '0x0',
+      rootClass: '',
+      isDesktop: false,
+      error: err && err.message ? err.message : String(err),
+    };
+  }
+}
+
 module.exports = {
   attach,
   detach,
@@ -750,6 +799,8 @@ module.exports = {
   isAttached,
   getAttachInfo,
   getWindowInfo,
+  isLeftButtonDown,
+  desktopHitAt,
   // 供测试/诊断使用
   findDesktopHost,
   getHwnd,

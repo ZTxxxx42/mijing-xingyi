@@ -1,13 +1,15 @@
 // 星轨 · 秘境星仪 — Electron 主进程
-// 纯 CommonJS。默认启动即进入「壁纸模式」：窗口挂到 Windows 桌面壁纸层（Progman 子窗口，
+// 纯 CommonJS。应用只有一种形态：窗口始终挂在 Windows 桌面壁纸层（Progman 子窗口，
 // 位于桌面图标之下、系统壁纸之上），不占任务栏、不进 Alt-Tab、不抢焦点，桌面右键仍是系统菜单。
-// 托盘（Tray）是唯一控制入口：交互模式切换、开机自启、重新加载、退出。
+// 桌面层的鼠标拖拽旋转 / 滚轮缩放由本进程转发（electron/input.js + uiohook-napi），
+// 右下角控制台由 preload 注入（显示/自动淡化/悬停浮现）。托盘（Tray）保留：开机自启、重新加载、退出。
 'use strict';
 
-const { app, BrowserWindow, Menu, Tray, protocol, shell, screen } = require('electron');
+const { app, BrowserWindow, Menu, Tray, protocol, shell, screen, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const wallpaper = require('./wallpaper');
+const { createInputForwarder } = require('./input');
 
 const APP_TITLE = '星轨 · 秘境星仪';
 const ICON_PATH = path.join(__dirname, 'icon.ico');
@@ -155,12 +157,12 @@ function isInternalUrl(url) {
 let tray = null;
 let trayClickTimer = null;
 let wallpaperWin = null;
-let interactiveWin = null;
-let interactiveMode = false;
 let isQuitting = false;
 let verifyTimer = null;
 let rebuildTimer = null;
 let wallpaperAttached = false;
+let wheelHook = null;
+let wheelHookActive = false;
 
 const VERIFY_INTERVAL_MS = 4000;
 
@@ -168,7 +170,49 @@ const BASE_WEB_PREFERENCES = {
   contextIsolation: true,
   nodeIntegration: false,
   sandbox: true,
+  preload: path.join(__dirname, 'preload.js'),
 };
+
+// 壁纸层鼠标输入转发器：仅在窗口已挂载（attached）且未退出时轮询
+const input = createInputForwarder({
+  getWindow: () => wallpaperWin,
+  canPoll: () => wallpaperAttached && !isQuitting && !!wallpaperWin && !wallpaperWin.isDestroyed(),
+});
+
+// ---- 全局滚轮钩子（uiohook-napi，N-API 预编译）----
+// 壁纸窗口收不到真实鼠标事件；滚轮是离散事件无法轮询，故用全局低级钩子监听。
+// 只转发到壁纸页面（光标位于桌面层时），其它应用/任务栏上的滚轮不受影响。
+
+function startWheelHook() {
+  if (wheelHookActive) return;
+  try {
+    const { uIOhook } = require('uiohook-napi');
+    if (!uIOhook) throw new Error('uIOhook unavailable');
+    uIOhook.on('wheel', (e) => {
+      // direction: 3 = 垂直滚轮；rotation: 刻度（向上滚为负 → 拉近，向下滚为正 → 拉远）
+      if (!e || e.direction !== 3 || !e.rotation) return;
+      input.handleWheel(e.rotation);
+    });
+    uIOhook.start();
+    wheelHook = uIOhook;
+    wheelHookActive = true;
+    console.log('[wheel] global wheel hook started');
+  } catch (err) {
+    wheelHookActive = false;
+    console.error('[wheel] hook start failed: ' + (err && err.message ? err.message : err));
+  }
+}
+
+function stopWheelHook(reason) {
+  if (!wheelHookActive || !wheelHook) return;
+  wheelHookActive = false;
+  try {
+    wheelHook.stop();
+  } catch (err) {
+    console.error('[wheel] hook stop failed: ' + (err && err.message ? err.message : err));
+  }
+  console.log('[wheel] hook stopped' + (reason ? ' (' + reason + ')' : ''));
+}
 
 /** 导航安全策略：禁止页面打开新窗口 / 顶层导航离开本地页面；外部 http(s) 交给系统浏览器。 */
 function protectWebContents(win) {
@@ -189,40 +233,16 @@ function protectWebContents(win) {
   });
 }
 
-/** 交互窗口的应用级快捷键（无菜单栏）。壁纸窗口不挂：它不可聚焦，也不应被切换全屏。 */
-function attachShortcuts(win) {
-  win.webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown') return;
-
-    const key = (input.key || '').toLowerCase();
-    const ctrl = input.control || input.meta;
-
-    if (key === 'f11') {
-      event.preventDefault();
-      win.setFullScreen(!win.isFullScreen());
-      return;
-    }
-
-    if (ctrl && !input.alt && key === 'r') {
-      event.preventDefault();
-      win.webContents.reload();
-      return;
-    }
-
-    if (ctrl && input.shift && key === 'i') {
-      event.preventDefault();
-      win.webContents.toggleDevTools();
-      return;
-    }
-
-    if (key === 'escape' && win.isFullScreen()) {
-      event.preventDefault();
-      win.setFullScreen(false);
-    }
-  });
-}
-
 // ---- 壁纸窗口 ----
+
+/** 通知 preload：壁纸窗口已在桌面层可见，开始控制台自动淡化倒计时。 */
+function sendShown(win) {
+  try {
+    if (win && !win.isDestroyed()) win.webContents.send('xg:shown');
+  } catch {
+    // 忽略
+  }
+}
 
 function createWallpaperWindow() {
   if (isQuitting || wallpaperWin) return;
@@ -261,8 +281,7 @@ function createWallpaperWindow() {
   let attachTimer = null;
   let attachRetries = 0;
 
-  const isCurrent = () =>
-    wallpaperWin === win && !win.isDestroyed() && !isQuitting && !interactiveMode;
+  const isCurrent = () => wallpaperWin === win && !win.isDestroyed() && !isQuitting;
 
   const scheduleAttach = (delay) => {
     if (attachTimer) clearTimeout(attachTimer);
@@ -274,6 +293,12 @@ function createWallpaperWindow() {
         const info = wallpaper.attach(win, { parent: 'progman' });
         const v = wallpaper.verify(win);
         wallpaperAttached = v.ok;
+        if (v.ok) {
+          input.start();
+          sendShown(win);
+        } else {
+          input.stop('attach-unverified');
+        }
         console.log(
           '[wallpaper] attach ' +
             JSON.stringify({
@@ -326,6 +351,30 @@ function createWallpaperWindow() {
     if (wallpaperWin === win) {
       wallpaperWin = null;
       wallpaperAttached = false;
+      input.stop('window-closed');
+      input.resetPanelState();
+    }
+  });
+
+  // 页面重新加载/崩溃重载：preload 重新初始化，清空旧的控制台命中区域与按下状态
+  win.webContents.on('did-start-loading', () => {
+    input.resetPanelState();
+  });
+
+  // reload 完成且窗口仍处于已挂载状态：通知 preload 从此刻起重新计时自动淡化
+  win.webContents.on('did-finish-load', () => {
+    if (isCurrent() && wallpaperAttached) sendShown(win);
+  });
+
+  // 控制台状态日志与页面错误输出到主进程日志（便于排查）
+  win.webContents.on('console-message', (event) => {
+    const msg = event && typeof event.message === 'string' ? event.message : '';
+    const lvl = event && event.level;
+    if (!msg) return;
+    if (msg.startsWith('[xg-console]') || msg.startsWith('[xg-input]')) {
+      console.log('[renderer] ' + msg);
+    } else if (lvl === 'error') {
+      console.log('[renderer:error] ' + msg);
     }
   });
 
@@ -352,6 +401,8 @@ function destroyWallpaperWindow() {
   const win = wallpaperWin;
   wallpaperWin = null;
   wallpaperAttached = false;
+  input.stop('destroy');
+  input.resetPanelState();
   if (win && !win.isDestroyed()) {
     try {
       wallpaper.refreshDesktop();
@@ -380,10 +431,10 @@ function stopVerifyLoop() {
 
 /** 壁纸窗口失效（Explorer 重启、宿主变化、分辨率变化等）时延迟重建。 */
 function scheduleRebuild() {
-  if (isQuitting || interactiveMode || rebuildTimer) return;
+  if (isQuitting || rebuildTimer) return;
   rebuildTimer = setTimeout(() => {
     rebuildTimer = null;
-    if (isQuitting || interactiveMode) return;
+    if (isQuitting) return;
     console.log('[wallpaper] rebuilding wallpaper window');
     destroyWallpaperWindow();
     createWallpaperWindow();
@@ -394,7 +445,7 @@ function scheduleRebuild() {
 function startVerifyLoop() {
   stopVerifyLoop();
   verifyTimer = setInterval(() => {
-    if (isQuitting || interactiveMode) return;
+    if (isQuitting) return;
     const win = wallpaperWin;
     if (!win || win.isDestroyed()) {
       console.warn('[wallpaper] verify failed: window missing');
@@ -415,98 +466,6 @@ function startVerifyLoop() {
       scheduleRebuild();
     }
   }, VERIFY_INTERVAL_MS);
-}
-
-// ---- 交互窗口 ----
-
-function createInteractiveWindow() {
-  if (isQuitting || interactiveWin) return;
-
-  const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 960,
-    minHeight: 600,
-    resizable: true,
-    backgroundColor: '#050508',
-    autoHideMenuBar: true,
-    title: APP_TITLE,
-    icon: ICON_PATH,
-    show: false,
-    webPreferences: { ...BASE_WEB_PREFERENCES },
-  });
-  interactiveWin = win;
-
-  win.once('ready-to-show', () => {
-    if (win.isDestroyed() || interactiveWin !== win) return;
-    win.show();
-    win.focus();
-  });
-
-  // 关闭交互窗口 = 回到壁纸模式（销毁普通窗口，重建壁纸窗口）
-  win.on('close', (event) => {
-    if (isQuitting) return;
-    event.preventDefault();
-    setInteractiveMode(false);
-  });
-
-  win.on('closed', () => {
-    if (interactiveWin === win) interactiveWin = null;
-  });
-
-  win.webContents.on('render-process-gone', (_event, details) => {
-    console.error('[interactive] render-process-gone: ' + (details && details.reason));
-    if (interactiveWin === win && !win.isDestroyed() && !isQuitting) {
-      win.webContents.reload();
-    }
-  });
-
-  protectWebContents(win);
-  attachShortcuts(win);
-
-  win.loadURL(APP_URL).catch(() => {});
-}
-
-/** 在壁纸模式与交互模式间切换：销毁旧窗口、新建另一种窗口（创建期属性不可靠，重建最稳）。 */
-function setInteractiveMode(enabled) {
-  if (isQuitting) return;
-  const target = !!enabled;
-  if (target === interactiveMode) {
-    updateTrayMenu();
-    return;
-  }
-  interactiveMode = target;
-
-  if (rebuildTimer) {
-    clearTimeout(rebuildTimer);
-    rebuildTimer = null;
-  }
-
-  if (target) {
-    // 壁纸 → 交互：摘掉壁纸窗口，新建可交互普通窗口
-    destroyWallpaperWindow();
-    const win = interactiveWin;
-    if (win && !win.isDestroyed()) {
-      if (win.isMinimized()) win.restore();
-      if (!win.isVisible()) win.show();
-      win.focus();
-    } else {
-      createInteractiveWindow();
-    }
-  } else {
-    // 交互 → 壁纸：销毁普通窗口，重建壁纸窗口并重新挂载
-    const win = interactiveWin;
-    interactiveWin = null;
-    if (win && !win.isDestroyed()) win.destroy();
-    createWallpaperWindow();
-  }
-
-  console.log('[mode] ' + (interactiveMode ? 'interactive' : 'wallpaper'));
-  updateTrayMenu();
-}
-
-function toggleInteractiveMode() {
-  setInteractiveMode(!interactiveMode);
 }
 
 // ---- 托盘 ----
@@ -555,9 +514,9 @@ function syncLoginItemPath() {
 }
 
 function reloadCurrent() {
-  const win = interactiveMode ? interactiveWin : wallpaperWin;
+  const win = wallpaperWin;
   if (win && !win.isDestroyed()) {
-    console.log('[tray] reload ' + (interactiveMode ? 'interactive' : 'wallpaper'));
+    console.log('[tray] reload wallpaper');
     win.webContents.reload();
   }
 }
@@ -565,12 +524,6 @@ function reloadCurrent() {
 function updateTrayMenu() {
   if (!tray || tray.isDestroyed()) return;
   const menu = Menu.buildFromTemplate([
-    {
-      label: '交互模式',
-      type: 'checkbox',
-      checked: interactiveMode,
-      click: (item) => setInteractiveMode(!!item.checked),
-    },
     {
       label: '开机自启',
       type: 'checkbox',
@@ -588,9 +541,9 @@ function updateTrayMenu() {
 function createTray() {
   if (tray) return;
   tray = new Tray(ICON_PATH);
-  tray.setToolTip(APP_TITLE);
+  tray.setToolTip(APP_TITLE + '（壁纸层运行中，鼠标移到右下角可显示控制台）');
 
-  // 单击：稍作延迟弹出菜单（与双击区分）；双击：切换交互模式；右键：立即弹菜单
+  // 单击：稍作延迟弹出菜单；右键：立即弹菜单
   tray.on('click', () => {
     if (trayClickTimer) return;
     trayClickTimer = setTimeout(() => {
@@ -613,15 +566,6 @@ function createTray() {
     }
   });
 
-  tray.on('double-click', () => {
-    console.log('[tray] double-click');
-    if (trayClickTimer) {
-      clearTimeout(trayClickTimer);
-      trayClickTimer = null;
-    }
-    toggleInteractiveMode();
-  });
-
   updateTrayMenu();
 }
 
@@ -629,13 +573,11 @@ function quitApp() {
   if (isQuitting) return;
   isQuitting = true;
   stopVerifyLoop();
+  stopWheelHook('quit');
   if (trayClickTimer) {
     clearTimeout(trayClickTimer);
     trayClickTimer = null;
   }
-  const iw = interactiveWin;
-  interactiveWin = null;
-  if (iw && !iw.isDestroyed()) iw.destroy();
   destroyWallpaperWindow();
   if (tray && !tray.isDestroyed()) {
     try {
@@ -651,25 +593,14 @@ function quitApp() {
 // ---- 单实例 ----
 
 function handleSecondInstance() {
-  console.log('[single-instance] second launch detected (mode=' + (interactiveMode ? 'interactive' : 'wallpaper') + ')');
-  if (interactiveMode) {
-    const win = interactiveWin;
-    if (win && !win.isDestroyed()) {
-      if (win.isMinimized()) win.restore();
-      if (!win.isVisible()) win.show();
-      win.focus();
-    } else {
-      createInteractiveWindow();
-    }
-    return;
-  }
-  // 壁纸模式：不重复开壁纸，仅弹出托盘提示（系统通知）
+  console.log('[single-instance] second launch detected');
+  // 不重复开壁纸，仅弹出托盘提示（系统通知）
   if (tray && !tray.isDestroyed()) {
     try {
       tray.displayBalloon({
         iconType: 'info',
         title: APP_TITLE,
-        content: '已在桌面壁纸层运行。双击托盘图标可切换到交互模式。',
+        content: '已在桌面壁纸层运行。将鼠标移到屏幕右下角可显示控制台。',
       });
     } catch {
       // 忽略
@@ -682,11 +613,12 @@ function handleSecondInstance() {
 if (process.env.XG_TEST_HOOK === '1') {
   global.__xgTest = {
     getState: () => ({
-      interactiveMode,
       wallpaperWindow: !!wallpaperWin && !wallpaperWin.isDestroyed(),
-      interactiveWindow: !!interactiveWin && !interactiveWin.isDestroyed(),
+      wallpaperAttached,
       isQuitting,
       loginItem: isLoginItemEnabled(),
+      wheelHookActive,
+      input: input.getState(),
       wallpaperVerify:
         wallpaperWin && !wallpaperWin.isDestroyed() ? wallpaper.verify(wallpaperWin) : null,
       wallpaperRect:
@@ -694,8 +626,24 @@ if (process.env.XG_TEST_HOOK === '1') {
           ? wallpaper.getWindowRect(wallpaper.getHwnd(wallpaperWin))
           : null,
     }),
-    setInteractiveMode,
-    toggleInteractiveMode,
+    evalPage: (code) => {
+      const win = wallpaperWin;
+      if (!win || win.isDestroyed()) return Promise.reject(new Error('no wallpaper window'));
+      return win.webContents.executeJavaScript(String(code), true);
+    },
+    capturePageTo: async (file) => {
+      const win = wallpaperWin;
+      if (!win || win.isDestroyed()) throw new Error('no wallpaper window');
+      const img = await win.webContents.capturePage();
+      fs.writeFileSync(String(file), img.toPNG());
+      return { ok: true, size: img.getSize(), file: String(file) };
+    },
+    toPhysical: (x, y) => screen.dipToScreenPoint({ x: Math.round(x), y: Math.round(y) }),
+    cursorDip: () => screen.getCursorScreenPoint(),
+    primaryDisplay: () => {
+      const d = screen.getPrimaryDisplay();
+      return { bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor };
+    },
     setLoginItem,
     isLoginItemEnabled,
     reloadCurrent,
@@ -720,17 +668,28 @@ if (!gotTheLock) {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     registerAppProtocol();
+
+    // preload 同步获取主屏工作区（用于控制台摆放）
+    ipcMain.on('xg:env', (event) => {
+      const d = screen.getPrimaryDisplay();
+      event.returnValue = { bounds: d.bounds, workArea: d.workArea };
+    });
+    // preload 上报控制台可见性 / 命中区域 / 热区
+    ipcMain.on('xg:state', (_event, msg) => {
+      input.updatePanelState(msg);
+    });
+
     syncLoginItemPath();
     createTray();
-    // 默认启动即壁纸模式
+    // 应用只有一种形态：始终在桌面壁纸层运行
     createWallpaperWindow();
     startVerifyLoop();
+    startWheelHook();
 
     app.on('activate', () => {
       if (isQuitting) return;
       if (BrowserWindow.getAllWindows().length === 0) {
-        if (interactiveMode) createInteractiveWindow();
-        else createWallpaperWindow();
+        createWallpaperWindow();
       }
     });
   });
@@ -738,6 +697,8 @@ if (!gotTheLock) {
   app.on('before-quit', () => {
     isQuitting = true;
     stopVerifyLoop();
+    stopWheelHook('before-quit');
+    input.stop('before-quit');
     if (trayClickTimer) {
       clearTimeout(trayClickTimer);
       trayClickTimer = null;
@@ -745,6 +706,8 @@ if (!gotTheLock) {
   });
 
   app.on('will-quit', () => {
+    stopWheelHook('will-quit');
+    input.stop('will-quit');
     // 退出后强制桌面重绘，避免残影
     try {
       wallpaper.refreshDesktop();
