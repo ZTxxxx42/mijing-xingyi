@@ -208,9 +208,32 @@
     applyInsetsToStyle();
   }
 
+  /** 首次引导卡片可见时的命中矩形（按自身可见 class 独立计算，不依赖控制台）。 */
+  function computeGuideRects() {
+    var rects = [];
+    var guide = document.getElementById('mj-onboard');
+    if (guide && guide.classList.contains('mj-onboard-visible')) {
+      var gr = guide.getBoundingClientRect();
+      if (gr.width > 0 && gr.height > 0) {
+        rects.push({
+          x: Math.round(gr.left),
+          y: Math.round(gr.top),
+          w: Math.round(gr.width),
+          h: Math.round(gr.height)
+        });
+      }
+    }
+    return rects;
+  }
+
   /** 用 offsetWidth/offsetHeight + 固定锚点计算布局矩形（不受 wrapper 显隐 transform 影响）。 */
   function computeRects() {
-    if (!wrapper || !btn) return null;
+    var guideRects = computeGuideRects();
+    if (!wrapper || !btn) {
+      // 控制台 DOM 缺失时仍上报引导卡片命中区（仅 DOM 结构异常时出现）
+      if (!guideRects.length) return null;
+      return { collapsed: true, hitRects: guideRects, hotRect: { x: 0, y: 0, w: 0, h: 0 } };
+    }
     var vw = window.innerWidth;
     var vh = window.innerHeight;
     var bw = btn.offsetWidth;
@@ -246,12 +269,14 @@
       }
     }
 
-    // 命中矩形：仅控制台可见时有效（隐藏后不转发面板点击）
+    // 命中矩形：控制台部分仅在可见时有效（隐藏后不转发面板/按钮点击）；
+    // 首次引导卡片按自身可见 class 独立纳入，不依赖控制台可见状态
     var hitRects = [];
     if (visible) {
       if (panelRect) hitRects.push(panelRect);
       hitRects.push(btnRect);
     }
+    for (var gi = 0; gi < guideRects.length; gi++) hitRects.push(guideRects[gi]);
 
     // 热区：面板（未折叠时）与圆形按钮的并集外扩 HOT_PADDING，裁到工作区内
     var sx = btnRect.x;
@@ -398,6 +423,44 @@
     if (!hoverInside) scheduleHide(LEAVE_HIDE_DELAY_MS, reason);
   }
 
+  // 引导卡片懒创建且以 class 切换显隐：出现/显隐变化/移除时触发重新测量并上报宿主
+  var guideObserved = false;
+  function watchGuide() {
+    var guide = document.getElementById('mj-onboard');
+    if (!guide) {
+      if (guideObserved) {
+        guideObserved = false;
+        scheduleMeasure();
+      }
+      return;
+    }
+    if (guide.__xgObserved) return;
+    guide.__xgObserved = true;
+    guideObserved = true;
+    try {
+      new MutationObserver(function () { scheduleMeasure(); })
+        .observe(guide, { attributes: true, attributeFilter: ['class'] });
+    } catch (err) {
+      // 忽略
+    }
+    // 显隐 CSS 过渡（transform/scale）结束后补测一次，避免命中区取到过渡中间态
+    try {
+      guide.addEventListener('transitionend', function () { scheduleMeasure(); }, false);
+    } catch (err) {
+      // 忽略
+    }
+    scheduleMeasure();
+  }
+
+  function installGuideWatchers() {
+    try {
+      new MutationObserver(function () { watchGuide(); }).observe(document.body, { childList: true });
+    } catch (err) {
+      // 忽略
+    }
+    watchGuide();
+  }
+
   function setup() {
     injectStyle();
 
@@ -406,6 +469,7 @@
     wrapper = panel ? panel.parentElement : null;
     if (!wrapper || !btn) {
       log('control panel not found (dom ready)');
+      installGuideWatchers();
       return;
     }
 
@@ -462,6 +526,7 @@
     window.addEventListener('pointercancel', function () { releaseHold('cancel'); }, true);
     window.addEventListener('blur', function () { releaseHold('blur'); }, true);
 
+    installGuideWatchers();
     measureNow();
 
     if (document.readyState === 'complete') {
@@ -503,6 +568,20 @@
     } else if (m.type === 'env') {
       // 显示设置变化：宿主发来新的 bounds / workArea
       applyEnv(m);
+    } else if (m.type === 'cursor') {
+      if (window.__MJ_FX__ && typeof window.__MJ_FX__.onCursor === 'function') {
+        window.__MJ_FX__.onCursor(m.x, m.y, !!m.inside);
+      }
+    } else if (m.type === 'clickEffect') {
+      if (window.__MJ_FX__ && typeof window.__MJ_FX__.onClick === 'function') {
+        window.__MJ_FX__.onClick(m.x, m.y);
+      }
+    } else if (m.type === 'exitShatter') {
+      if (window.__MJ_FX__ && typeof window.__MJ_FX__.triggerExitShatter === 'function') {
+        window.__MJ_FX__.triggerExitShatter({ isHostExit: true });
+      } else {
+        post({ type: 'exitShatterDone' });
+      }
     }
   }
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * 冒烟测试（原生宿主版 2.0.0）：启动 dist\秘境星仪\秘境星仪.exe，通过 CDP 验证：
+ * 冒烟测试（原生宿主版 2.1.0）：启动 dist\秘境星仪\秘境星仪.exe，通过 CDP 验证：
  *   - 页面以 https://app.local/index.html 加载、标题正确
  *   - reload 后 preload 仍被注入（文档创建脚本），无 JS 异常 / console error / log error
  *   - 无网络失败、无 4xx/5xx 响应，favicon.ico 返回 200
  *   - canvas 存在且尺寸与视口/DPI 匹配，WebGL 版本非空
  *   - #control-panel 控制台面板存在且含「控制台」文案
+ *   - 运行时特效层就绪：__MJ_FX__ API 存在、#mj-fx-canvas 不拦截输入、页面 canvas 共 2 个
  *   - 截图保存到 release/smoke-preview-native.png
  *   - 结束时仅结束本次启动的进程树，并确认无「秘境星仪」与本次 UDF 关联的 msedgewebview2 残留
  *
@@ -45,6 +46,9 @@ const REQUIRED_CHECKS = [
   'panelPresent',
   'panelTextOk',
   'preloadApplied',
+  'fxApiOk',
+  'fxCanvasOk',
+  'fxCanvasCountOk',
   'faviconOk',
   'noExceptions',
   'noConsoleErrors',
@@ -344,6 +348,7 @@ const PAGE_STATE_EXPR = `(() => {
     } catch (e) { glError = String(e && e.message || e); }
     const panel = document.getElementById('control-panel');
     const wrapper = panel ? panel.parentElement : null;
+    const fxCanvasEl = document.getElementById('mj-fx-canvas');
     const resources = performance.getEntriesByType('resource').map((r) => r.name);
     return JSON.stringify({
       ready: !!(c && c.width > 0 && c.height > 0 && glVersion && panel),
@@ -366,6 +371,12 @@ const PAGE_STATE_EXPR = `(() => {
         envObject: typeof window.__XG_ENV__ === 'object' && window.__XG_ENV__ !== null,
         style: !!document.getElementById('xg-console-style'),
         wrapperClass: !!(wrapper && wrapper.classList.contains('xg-console')),
+      },
+      fx: {
+        api: !!(window.__MJ_FX__ && typeof window.__MJ_FX__.onCursor === 'function'
+          && typeof window.__MJ_FX__.triggerExitShatter === 'function'),
+        canvas: !!fxCanvasEl,
+        canvasPointerEvents: fxCanvasEl ? getComputedStyle(fxCanvasEl).pointerEvents : null,
       },
       bodyBg: getComputedStyle(document.body).backgroundColor,
       visibility: document.visibilityState,
@@ -419,6 +430,7 @@ function evaluateChecks(pageState, errors, favicon, screenshot) {
     !errors.badResponses.some((r) => /favicon/i.test(r.url));
 
   const preload = pageState.preload || {};
+  const fx = pageState.fx || {};
   return {
     hrefOk: pageState.href === EXPECTED_HREF,
     titleOk: pageState.title === EXPECTED_TITLE,
@@ -429,6 +441,9 @@ function evaluateChecks(pageState, errors, favicon, screenshot) {
     panelPresent: pageState.panelPresent === true,
     panelTextOk: pageState.panelHasText === true,
     preloadApplied: !!(preload.envObject && preload.style && preload.wrapperClass),
+    fxApiOk: !!(fx.api === true),
+    fxCanvasOk: !!(fx.canvas === true && fx.canvasPointerEvents === 'none'),
+    fxCanvasCountOk: pageState.canvasCount === 2,
     faviconOk,
     noExceptions: errors.exceptions.length === 0,
     noConsoleErrors: errors.consoleErrors.length === 0,
@@ -630,6 +645,14 @@ async function main() {
     await sleep(1500);
     pageState = await readPageState(cdp);
     report.pageState = pageState;
+
+    // 隐藏首次使用引导卡片（约 1.1s 后自动弹出），避免其进入冒烟截图
+    try {
+      await evalPage(cdp, 'window.__MJ_FX__ && window.__MJ_FX__.hideOnboarding(true)');
+      await sleep(500);
+    } catch (e) {
+      errors.logErrors.push('隐藏引导卡片失败: ' + truncate(String(e && e.message ? e.message : e), 300));
+    }
 
     // favicon 显式校验（no-store，确保拿到真实状态码）
     let faviconFetch = null;

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  秘境星仪 v2.0.0 WiX 3.14 安装包定义
+  秘境星仪 v2.1.0 WiX 3.14 安装包定义
   - 每用户安装（InstallScope=perUser / InstallPrivileges=limited），默认目录 %LOCALAPPDATA%\Programs\秘境星仪
   - UpgradeCode 与 Electron 1.x 保持一致，实现 MajorUpgrade 自动升级并卸载旧版
   - 应用文件由 heat 收集到 AppFiles 组件组（installer\obj\AppFiles.wxs）
@@ -11,11 +11,11 @@
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
      xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
-  <Product Id="{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}"
+  <Product Id="{C7D7BAF1-29F3-469A-975C-A8D99646A5F8}"
            Name="秘境星仪"
            Language="2052"
            Codepage="936"
-           Version="2.0.0"
+           Version="2.1.0"
            Manufacturer="秘境星仪"
            UpgradeCode="{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}">
 
@@ -26,10 +26,10 @@
              Platform="x64"
              Languages="2052"
              SummaryCodepage="936"
-             Description="秘境星仪 2.0.0 安装程序"
+             Description="秘境星仪 2.1.0 安装程序"
              Comments="秘境星仪 — 桌面 3D 动态壁纸应用" />
 
-    <!-- 从 Electron 1.x（同 UpgradeCode，Version 1.3.1）升级时自动移除旧版本 -->
+    <!-- 从 Electron 1.x（同 UpgradeCode，Version 1.3.1）或 2.0.0 升级时自动移除旧版本（MajorUpgrade：新 ProductCode + 更高 Version 即可） -->
     <!-- 注意：Schedule 必须保持 afterInstallValidate（RemoveExistingProducts=1401，早于新包
          InstallInitialize），否则会出现 MSI 2613 或旧版卸载误删新版文件；因此关闭旧进程的
          动作也必须早于 InstallValidate(1400) 执行，见下方 CloseOldAppEarly。 -->
@@ -63,7 +63,7 @@
 
     <!-- L6 纯卸载时清理 HKCU Run 自启值「秘境星仪」：
          不使用静态 RemoveRegistryValue，否则未来 2.x 升级（MajorUpgrade 先卸旧版）会删掉用户
-         已开启的开机自启设置；升级 1.3.1 → 2.0.0 时旧版不删该值，由新版首次启动
+         已开启的开机自启设置；升级 1.3.1/2.0.0 → 2.1.0 时旧版不删该值，由新版首次启动
          SyncLoginItemPath 刷新为新路径。本 CA 仅在纯卸载（REMOVE~="ALL" 且
          UPGRADINGPRODUCTCODE 为空）时执行，升级触发旧版卸载时条件为假自动跳过。 -->
     <CustomAction Id="RemoveRunValueOnUninstall" Script="jscript" Execute="immediate" Return="ignore"><![CDATA[try{new ActiveXObject("WScript.Shell").RegDelete("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\\u79d8\u5883\u661f\u4eea")}catch(e){}]]></CustomAction>

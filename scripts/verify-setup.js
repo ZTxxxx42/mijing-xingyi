@@ -8,7 +8,11 @@
 //      SHGetFileInfo（与资源管理器同源）展示图标需金色占主导（同步文件夹可能叠加蓝色角标覆盖层，仅记录像素数）；
 //      .msi 仍为系统通用蓝色图标（记录现状，说明为何提供 EXE 引导器）
 //   4) 版本信息（ProductName / FileVersion / OriginalFilename / CompanyName）
-//   5) 无残留进程、无残留临时目录
+//   5) 自定义 WinForms 向导依赖：PE 子系统为 Windows GUI（默认双击不弹控制台）、
+//      程序集引用含 System.Windows.Forms / System.Drawing、manifest 为 asInvoker 且不声明 dpiAware
+//   6) --help 文案：标题含版本号、用法行覆盖 --extract/--sha256/--quiet/--passive/--norestart
+//   7) 无残留进程、无残留临时目录
+// 版本号与默认产物文件名从 package.json 的 version 读取，避免每次升版硬编码。
 // 不运行真正的安装（不调用 msiexec /i），避免改动本机环境。
 //
 // 用法：node scripts/verify-setup.js [--exe <安装.exe>] [--msi <MSI>] [--app-exe <秘境星仪.exe>]
@@ -20,9 +24,15 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const VERSION = String(PKG.version || '');
+if (!/^\d+\.\d+\.\d+$/.test(VERSION)) {
+  console.error('package.json version 非法: ' + VERSION);
+  process.exit(2);
+}
 const DEFAULTS = {
-  exe: path.join(ROOT, 'release', '秘境星仪-2.0.0-x64-安装.exe'),
-  msi: path.join(ROOT, 'release', '秘境星仪-2.0.0-x64.msi'),
+  exe: path.join(ROOT, 'release', `秘境星仪-${VERSION}-x64-安装.exe`),
+  msi: path.join(ROOT, 'release', `秘境星仪-${VERSION}-x64.msi`),
   appExe: path.join(ROOT, 'dist', '秘境星仪', '秘境星仪.exe'),
 };
 
@@ -76,7 +86,30 @@ function probeShellIcons(paths) {
     'Add-Type -AssemblyName System.Drawing',
     "Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'",
     'using System;',
+    'using System.IO;',
     'using System.Runtime.InteropServices;',
+    'public static class PeProbe {',
+    '  // 读取 PE 可选头 Subsystem（2 = IMAGE_SUBSYSTEM_WINDOWS_GUI，3 = CONSOLE）；失败返回 -1',
+    '  public static int GetSubsystem(string path) {',
+    '    using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) {',
+    '      using (BinaryReader br = new BinaryReader(fs)) {',
+    '        fs.Seek(0x3C, SeekOrigin.Begin);',
+    '        int pe = br.ReadInt32();',
+    '        if (pe <= 0 || pe + 96 > fs.Length) return -1;',
+    '        fs.Seek(pe, SeekOrigin.Begin);',
+    '        if (br.ReadUInt32() != 0x00004550u) return -1;',
+    '        fs.Seek(pe + 20, SeekOrigin.Begin);',
+    '        int optSize = br.ReadUInt16();',
+    '        if (optSize < 70) return -1;',
+    '        fs.Seek(pe + 24, SeekOrigin.Begin);',
+    '        ushort magic = br.ReadUInt16();',
+    '        if (magic != 0x10b && magic != 0x20b) return -1;',
+    '        fs.Seek(pe + 24 + 68, SeekOrigin.Begin);',
+    '        return br.ReadUInt16();',
+    '      }',
+    '    }',
+    '  }',
+    '}',
     'public static class ShellIconProbe {',
     '  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]',
     '  public struct SHFILEINFO {',
@@ -139,8 +172,17 @@ function probeShellIcons(paths) {
     '  $icons += @{ name = (Split-Path -Leaf $p); small = (Analyze $p $false); large = (Analyze $p $true); rawSmall = (AnalyzeRaw $p $false); rawLarge = (AnalyzeRaw $p $true) }',
     '}',
     '$vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($paths[0])',
+    '$subsystem = -1',
+    'try { $subsystem = [PeProbe]::GetSubsystem($paths[0]) } catch { $subsystem = -1 }',
+    '$refs = @()',
+    '$refErr = $null',
+    'try {',
+    '  $asm = [Reflection.Assembly]::ReflectionOnlyLoadFrom($paths[0])',
+    '  $refs = @($asm.GetReferencedAssemblies() | ForEach-Object { $_.Name })',
+    '} catch { $refErr = $_.Exception.Message }',
     '$result = @{',
     '  icons = $icons',
+    '  pe = @{ subsystem = $subsystem; references = $refs; refError = $refErr }',
     '  version = @{ productName = $vi.ProductName; fileDescription = $vi.FileDescription; fileVersion = $vi.FileVersion; productVersion = $vi.ProductVersion; company = $vi.CompanyName; originalFilename = $vi.OriginalFilename }',
     '}',
     '$result | ConvertTo-Json -Depth 6 -Compress',
@@ -234,9 +276,16 @@ function main() {
   fs.rmSync(extractDir, { recursive: true, force: true });
   check('cli.extract.tmpCleaned', !fs.existsSync(extractDir), extractDir);
 
-  // 3) 参数边界
+  // 3) 参数边界与 --help 文案
   const rHelp = runExe(opts.exe, ['--help']);
-  check('cli.help.exit0', rHelp.status === 0 && /--extract/.test(rHelp.stdout || ''), 'status=' + rHelp.status);
+  const helpOut = rHelp.stdout || '';
+  check('cli.help.exit0', rHelp.status === 0 && /--extract/.test(helpOut), 'status=' + rHelp.status);
+  check('cli.help.title', helpOut.includes('秘境星仪 安装程序') && helpOut.includes(VERSION),
+    'expected 秘境星仪 安装程序 ' + VERSION);
+  const helpTokens = ['--extract', '--sha256', '/quiet', '/passive', '/norestart'];
+  check('cli.help.usageLines',
+    helpTokens.every((t) => helpOut.includes(t)) && helpOut.includes('秘境星仪-' + VERSION + '-x64-安装.exe'),
+    'missing: ' + helpTokens.filter((t) => !helpOut.includes(t)).join(','));
   const rBogus = runExe(opts.exe, ['--bogus']);
   check('cli.unknownArg.exit2', rBogus.status === 2 && (rBogus.stderr || '').length > 0, 'status=' + rBogus.status);
   const rNoDir = runExe(opts.exe, ['--extract']);
@@ -287,10 +336,31 @@ function main() {
 
     const v = probe.version || {};
     check('version.productName', v.productName === '秘境星仪', JSON.stringify(v.productName));
-    check('version.fileVersion', /^2\.0\.0\.\d+$/.test(v.fileVersion || ''), JSON.stringify(v.fileVersion));
+    const versionRe = new RegExp('^' + VERSION.replace(/\./g, '\\.') + '\\.\\d+$');
+    check('version.fileVersion', versionRe.test(v.fileVersion || ''), JSON.stringify(v.fileVersion));
     check('version.originalFilename', v.originalFilename === path.basename(opts.exe), JSON.stringify(v.originalFilename));
     check('version.company', v.company === '秘境星仪', JSON.stringify(v.company));
+
+    // 自定义 WinForms 向导：PE 子系统须为 Windows GUI（双击不弹控制台），且引用 WinForms/Drawing
+    const pe = probe.pe || {};
+    check('pe.subsystemWindowsGui', pe.subsystem === 2, 'subsystem=' + pe.subsystem);
+    const refs = Array.isArray(pe.references) ? pe.references : [];
+    check('assemblies.winForms', refs.includes('System.Windows.Forms'), pe.refError || JSON.stringify(refs));
+    check('assemblies.drawing', refs.includes('System.Drawing'), pe.refError || JSON.stringify(refs));
+
+    // 内嵌 manifest：保留 asInvoker，且不再声明 dpiAware（交由系统 DPI 虚拟化整体缩放）
+    const exeRaw = fs.readFileSync(opts.exe).toString('latin1');
+    check('manifest.asInvoker',
+      exeRaw.includes('requestedExecutionLevel') && exeRaw.includes('level="asInvoker"'),
+      'manifest 缺少 asInvoker');
+    check('manifest.noDpiAware', !/<dpiAware[\s>]/i.test(exeRaw), 'manifest 仍声明 dpiAware');
   }
+
+  // build-setup.ps1 须保留 WinForms/Drawing 引用（缺失会在下次构建时编译失败或运行期丢界面）
+  const setupScript = fs.readFileSync(path.join(ROOT, 'scripts', 'build-setup.ps1'), 'utf8');
+  check('buildSetup.winFormsRefs',
+    /\/r:System\.Windows\.Forms\.dll/.test(setupScript) && /\/r:System\.Drawing\.dll/.test(setupScript),
+    'build-setup.ps1 缺少 /r:System.Windows.Forms.dll 或 /r:System.Drawing.dll');
 
   // 5) 残留检查
   const tmpDirs = listSetupTempDirs();

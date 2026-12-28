@@ -1,0 +1,1181 @@
+// 秘境星仪 — 运行时视觉特效与首次使用引导模块
+//
+// 包含三项核心能力：
+//   1. 运行时鼠标与点击特效：主题色自适应星尘光轨、旋转星盘微准星、点击波纹/符文环/星火/晶屑；
+//   2. 退出程序碎屏动画：从屏幕中心放射状蔓延玻璃裂纹 → 短暂蓄力定格 → 实时画面碎裂坠落与 3D 翻滚；
+//   3. 首次使用引导卡片：三步核心操作引导（拖拽/滚轮/控制台与托盘），支持随时从控制台标题栏「?」重播。
+//
+// 兼容双环境：
+//   - 独立浏览器：直接监听 pointermove / pointerdown，Ctrl+Shift+E 可预览碎屏动画；
+//   - Windows WebView2 原生宿主：接收 preload.js 转发的 cursor / clickEffect / exitShatter 消息。
+'use strict';
+
+(function () {
+  var THEME_PALETTES = {
+    obsidianGold: {
+      accent: '#ffba42',
+      accentStrong: '#e5a032',
+      secondary: '#ffe299',
+      rgb: [255, 186, 66],
+      secRgb: [255, 226, 153],
+      crack: '#fff2cc',
+      glow: 'rgba(255, 186, 66, 0.38)',
+      glowSoft: 'rgba(255, 186, 66, 0.10)',
+      iconGlow: 'rgba(255, 200, 96, 0.20)',
+      border: 'rgba(255, 198, 92, 0.30)'
+    },
+    celestialSilver: {
+      accent: '#38e8ff',
+      accentStrong: '#1fb8d6',
+      secondary: '#bae6fd',
+      rgb: [56, 232, 255],
+      secRgb: [186, 230, 253],
+      crack: '#e0f7ff',
+      glow: 'rgba(56, 232, 255, 0.34)',
+      glowSoft: 'rgba(56, 232, 255, 0.09)',
+      iconGlow: 'rgba(125, 236, 255, 0.20)',
+      border: 'rgba(103, 232, 249, 0.32)'
+    },
+    arcaneEmerald: {
+      accent: '#22f2a6',
+      accentStrong: '#1c9e78',
+      secondary: '#a7f3d0',
+      rgb: [34, 242, 166],
+      secRgb: [167, 243, 208],
+      crack: '#d1fae5',
+      glow: 'rgba(34, 242, 166, 0.34)',
+      glowSoft: 'rgba(34, 242, 166, 0.09)',
+      iconGlow: 'rgba(110, 245, 194, 0.20)',
+      border: 'rgba(52, 211, 153, 0.30)'
+    },
+    voidAmethyst: {
+      accent: '#d946ef',
+      accentStrong: '#b23ad0',
+      secondary: '#f0abfc',
+      rgb: [217, 70, 239],
+      secRgb: [240, 171, 252],
+      crack: '#fae8ff',
+      glow: 'rgba(217, 70, 239, 0.36)',
+      glowSoft: 'rgba(217, 70, 239, 0.10)',
+      iconGlow: 'rgba(232, 130, 250, 0.20)',
+      border: 'rgba(232, 121, 249, 0.32)'
+    }
+  };
+
+  var currentThemeKey = 'obsidianGold';
+  var palette = THEME_PALETTES.obsidianGold;
+
+  function applyThemePalette(key) {
+    if (!key || !THEME_PALETTES[key]) return;
+    currentThemeKey = key;
+    palette = THEME_PALETTES[key];
+    var root = document.documentElement;
+    if (root && root.style) {
+      root.style.setProperty('--mj-accent', palette.accent);
+      root.style.setProperty('--mj-accent-strong', palette.accentStrong);
+      root.style.setProperty('--mj-secondary', palette.secondary);
+      root.style.setProperty('--mj-glow', palette.glow);
+      root.style.setProperty('--mj-glow-soft', palette.glowSoft);
+      root.style.setProperty('--mj-icon-glow', palette.iconGlow);
+      root.style.setProperty('--mj-border', palette.border);
+    }
+    // 循环休眠时清掉旧主题残留像素；仍在播放时唤醒重绘
+    if (hasActiveFx()) {
+      wakeLoop();
+    } else if (ctx && vw > 0 && vh > 0) {
+      ctx.clearRect(0, 0, vw, vh);
+    }
+  }
+
+  function rgba(rgbArr, alpha) {
+    return 'rgba(' + rgbArr[0] + ',' + rgbArr[1] + ',' + rgbArr[2] + ',' + alpha.toFixed(3) + ')';
+  }
+
+  // ---- 画布管理 ----
+  var fxCanvas = null;
+  var ctx = null;
+  var vw = 0;
+  var vh = 0;
+  var dpr = 1;
+  // 光轨 / 光晕均为柔光效果，像素比封顶 1.5 可显著降低 4K/150% 屏填充开销
+  var FX_DPR_MAX = 1.5;
+
+  function ensureCanvas() {
+    if (fxCanvas && ctx) return true;
+    fxCanvas = document.getElementById('mj-fx-canvas');
+    if (!fxCanvas) {
+      fxCanvas = document.createElement('canvas');
+      fxCanvas.id = 'mj-fx-canvas';
+      fxCanvas.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(fxCanvas);
+    }
+    ctx = fxCanvas.getContext('2d');
+    resizeCanvas();
+    return !!ctx;
+  }
+
+  function resizeCanvas() {
+    if (!fxCanvas) return;
+    // 碎屏动画进行中不重置画布，避免几何/快照与画布尺寸错位（动画仅 1.66s）
+    if (shatter && shatter.active) return;
+    vw = window.innerWidth;
+    vh = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, FX_DPR_MAX);
+    fxCanvas.width = Math.max(1, Math.round(vw * dpr));
+    fxCanvas.height = Math.max(1, Math.round(vh * dpr));
+    if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // ---- 运行时鼠标光轨与微准星状态 ----
+  var cursor = {
+    x: -200,
+    y: -200,
+    rx: -200,
+    ry: -200,
+    alpha: 0,
+    targetAlpha: 0,
+    inside: false,
+    pressed: false,
+    ringRadius: 12,
+    angle: 0,
+    lastMoveAt: 0,
+    lastEmitX: 0,
+    lastEmitY: 0
+  };
+
+  var trail = []; // [{x, y, age, maxAge}]
+  var motes = []; // [{x, y, vx, vy, r, age, maxAge, sec}]
+  var clicks = []; // [{x, y, age, maxAge, sparks[], shards[], rot}]
+
+  var MAX_TRAIL = 22;
+  var MAX_MOTES = 48;
+  var MAX_CLICKS = 8;
+
+  var rafId = null;
+  var lastTs = 0;
+  var lastDrawTs = 0;
+  // 运行时特效（非碎屏）绘制节流：约 30fps，碎屏动画不节流
+  var RUNTIME_FRAME_MS = 31;
+  var lastClickStamp = 0;
+  var lastClickX = -999;
+  var lastClickY = -999;
+
+  // ---- 碎屏退出动画状态 ----
+  var shatter = null; // { active, phase, time, cx, cy, snap, rays, rings, shards, onDone, doneCalled }
+
+  function wakeLoop() {
+    if (rafId !== null) return;
+    lastTs = performance.now();
+    lastDrawTs = 0; // 休眠唤醒后的首帧立即绘制，不受 30fps 节流影响
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function hasActiveFx() {
+    if (shatter && shatter.active) return true;
+    if (cursor.alpha > 0.015 || cursor.targetAlpha > 0) return true;
+    if (trail.length > 0 || motes.length > 0 || clicks.length > 0) return true;
+    return false;
+  }
+
+  function onCursorInput(x, y, inside) {
+    if (shatter && shatter.active) return;
+    if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return;
+
+    var wasInside = cursor.inside;
+    cursor.inside = !!inside;
+    cursor.targetAlpha = cursor.inside ? 1 : 0;
+    cursor.lastMoveAt = performance.now();
+
+    if (!cursor.inside) {
+      cursor.pressed = false;
+      wakeLoop();
+      return;
+    }
+
+    if (!wasInside) {
+      // 重新进入桌面层：重置位置并清空旧轨迹，避免与远处残留点连成横跨屏幕的长线
+      cursor.x = x;
+      cursor.y = y;
+      cursor.rx = x;
+      cursor.ry = y;
+      cursor.lastEmitX = x;
+      cursor.lastEmitY = y;
+      trail.length = 0;
+    } else if (cursor.rx < -100 || cursor.alpha < 0.04) {
+      cursor.rx = x;
+      cursor.ry = y;
+      cursor.lastEmitX = x;
+      cursor.lastEmitY = y;
+    }
+
+    var dx = x - cursor.x;
+    var dy = y - cursor.y;
+    var dist = Math.hypot(dx, dy);
+
+    cursor.x = x;
+    cursor.y = y;
+
+    if (dist > 1.2 || trail.length === 0) {
+      trail.push({ x: x, y: y, age: 0, maxAge: 0.34 });
+      if (trail.length > MAX_TRAIL) trail.shift();
+    }
+
+    // 移动速度较快时沿轨迹散落微小星尘
+    var sinceEmit = Math.hypot(x - cursor.lastEmitX, y - cursor.lastEmitY);
+    if (sinceEmit > 20 && motes.length < MAX_MOTES) {
+      cursor.lastEmitX = x;
+      cursor.lastEmitY = y;
+      var ang = Math.random() * Math.PI * 2;
+      var spd = 8 + Math.random() * 22;
+      motes.push({
+        x: x + (Math.random() - 0.5) * 6,
+        y: y + (Math.random() - 0.5) * 6,
+        vx: Math.cos(ang) * spd - dx * 0.14,
+        vy: Math.sin(ang) * spd - dy * 0.14 - 8,
+        r: 0.9 + Math.random() * 1.4,
+        age: 0,
+        maxAge: 0.45 + Math.random() * 0.35,
+        sec: Math.random() > 0.45
+      });
+    }
+
+    wakeLoop();
+  }
+
+  function spawnClickEffect(x, y) {
+    if (shatter && shatter.active) return;
+    if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return;
+
+    // 防重复（避免原生宿主转发与页面自身 pointerdown 同时触发同一击）
+    var now = performance.now();
+    if (now - lastClickStamp < 48 && Math.hypot(x - lastClickX, y - lastClickY) < 12) {
+      return;
+    }
+    lastClickStamp = now;
+    lastClickX = x;
+    lastClickY = y;
+
+    var sparks = [];
+    var sparkCount = 16;
+    for (var i = 0; i < sparkCount; i++) {
+      var a = (i / sparkCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.34;
+      var spd = 95 + Math.random() * 155;
+      sparks.push({
+        x: x,
+        y: y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        len: 8 + Math.random() * 12,
+        age: 0,
+        maxAge: 0.38 + Math.random() * 0.24,
+        sec: i % 2 === 0
+      });
+    }
+
+    var shards = [];
+    var shardCount = 7;
+    for (var j = 0; j < shardCount; j++) {
+      var sa = (j / shardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+      var sspd = 52 + Math.random() * 88;
+      shards.push({
+        x: x,
+        y: y,
+        vx: Math.cos(sa) * sspd,
+        vy: Math.sin(sa) * sspd - 18,
+        size: 3.2 + Math.random() * 3.8,
+        rot: Math.random() * Math.PI * 2,
+        rotSpd: (Math.random() - 0.5) * 9,
+        age: 0,
+        maxAge: 0.5 + Math.random() * 0.24
+      });
+    }
+
+    clicks.push({
+      x: x,
+      y: y,
+      age: 0,
+      maxAge: 0.78,
+      sparks: sparks,
+      shards: shards,
+      rot: Math.random() * Math.PI * 2
+    });
+    if (clicks.length > MAX_CLICKS) clicks.shift();
+
+    cursor.ringRadius = 20;
+    wakeLoop();
+  }
+
+  // ---- 更新与绘制：运行时鼠标与点击特效 ----
+  function updateAndDrawRuntime(dt) {
+    var now = performance.now();
+    // 长时间无移动时让光环淡出至 0：alpha 收敛后 hasActiveFx() 变 false，rAF 循环自动休眠
+    if (cursor.inside && now - cursor.lastMoveAt > 3600 && !cursor.pressed) {
+      cursor.targetAlpha = 0;
+    }
+
+    var alphaEase = 1 - Math.exp(-dt * 11);
+    cursor.alpha += (cursor.targetAlpha - cursor.alpha) * alphaEase;
+
+    var posEase = 1 - Math.exp(-dt * 24);
+    cursor.rx += (cursor.x - cursor.rx) * posEase;
+    cursor.ry += (cursor.y - cursor.ry) * posEase;
+    cursor.angle += dt * (cursor.pressed ? 2.8 : 1.05);
+
+    var targetR = cursor.pressed ? 17 : 12;
+    cursor.ringRadius += (targetR - cursor.ringRadius) * (1 - Math.exp(-dt * 14));
+
+    // 1) 更新并绘制星尘光轨
+    for (var i = trail.length - 1; i >= 0; i--) {
+      trail[i].age += dt;
+      if (trail[i].age >= trail[i].maxAge) {
+        trail.splice(i, 1);
+      }
+    }
+    if (trail.length > 1) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (var t = 1; t < trail.length; t++) {
+        var p0 = trail[t - 1];
+        var p1 = trail[t];
+        var life = 1 - p1.age / p1.maxAge;
+        if (life <= 0) continue;
+        var ratio = t / trail.length;
+        ctx.strokeStyle = rgba(palette.rgb, life * ratio * 0.42);
+        ctx.lineWidth = Math.max(0.8, life * ratio * 3.4);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = rgba(palette.secRgb, life * ratio * 0.24);
+        ctx.lineWidth = Math.max(0.5, life * ratio * 1.4);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 2) 更新并绘制游离星尘微粒
+    for (var m = motes.length - 1; m >= 0; m--) {
+      var pt = motes[m];
+      pt.age += dt;
+      if (pt.age >= pt.maxAge) {
+        motes.splice(m, 1);
+        continue;
+      }
+      pt.vx *= Math.exp(-dt * 2.2);
+      pt.vy *= Math.exp(-dt * 2.2);
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+    }
+    if (motes.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (var m2 = 0; m2 < motes.length; m2++) {
+        var mp = motes[m2];
+        var ml = 1 - mp.age / mp.maxAge;
+        var col = mp.sec ? palette.secRgb : palette.rgb;
+        ctx.fillStyle = rgba(col, ml * 0.72);
+        ctx.beginPath();
+        ctx.arc(mp.x, mp.y, mp.r * (0.4 + ml * 0.6), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 3) 绘制鼠标星盘光晕与微准星
+    if (cursor.alpha > 0.02) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // 柔和跟随光晕
+      var auraR = 34;
+      var grad = ctx.createRadialGradient(cursor.rx, cursor.ry, 0, cursor.rx, cursor.ry, auraR);
+      grad.addColorStop(0, rgba(palette.secRgb, 0.22 * cursor.alpha));
+      grad.addColorStop(0.42, rgba(palette.rgb, 0.1 * cursor.alpha));
+      grad.addColorStop(1, rgba(palette.rgb, 0));
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cursor.rx, cursor.ry, auraR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 精致旋转虚线星环
+      ctx.translate(cursor.rx, cursor.ry);
+      ctx.rotate(cursor.angle);
+      ctx.strokeStyle = rgba(palette.secRgb, 0.42 * cursor.alpha);
+      ctx.lineWidth = 1.0;
+      ctx.setLineDash([4.5, 5.5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, cursor.ringRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 3 个星轨小刻度点
+      ctx.fillStyle = rgba(palette.accent === '#ffba42' ? palette.secRgb : palette.rgb, 0.72 * cursor.alpha);
+      for (var k = 0; k < 3; k++) {
+        var ka = (k * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(Math.cos(ka) * cursor.ringRadius, Math.sin(ka) * cursor.ringRadius, 1.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // 4) 更新并绘制分层点击特效
+    for (var c = clicks.length - 1; c >= 0; c--) {
+      var fx = clicks[c];
+      fx.age += dt;
+      if (fx.age >= fx.maxAge) {
+        clicks.splice(c, 1);
+        continue;
+      }
+
+      var p = fx.age / fx.maxAge;
+      var easeOut = 1 - Math.pow(1 - p, 3);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // 核心瞬闪
+      if (p < 0.28) {
+        var flashLife = 1 - p / 0.28;
+        var flashR = 8 + (1 - flashLife) * 28;
+        var fGrad = ctx.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, flashR);
+        fGrad.addColorStop(0, rgba([255, 255, 255], 0.68 * flashLife));
+        fGrad.addColorStop(0.45, rgba(palette.secRgb, 0.42 * flashLife));
+        fGrad.addColorStop(1, rgba(palette.rgb, 0));
+        ctx.fillStyle = fGrad;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, flashR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 主扩散光波
+      var mainR = 10 + easeOut * 66;
+      var mainAlpha = (1 - p) * 0.78;
+      ctx.strokeStyle = rgba(palette.rgb, mainAlpha);
+      ctx.lineWidth = Math.max(0.8, (1 - p) * 2.6);
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, mainR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 次级延迟符文虚线环
+      if (p > 0.08) {
+        var p2 = (p - 0.08) / 0.92;
+        var ease2 = 1 - Math.pow(1 - p2, 2.4);
+        var runeR = 6 + ease2 * 44;
+        ctx.save();
+        ctx.translate(fx.x, fx.y);
+        ctx.rotate(fx.rot + p2 * 1.4);
+        ctx.strokeStyle = rgba(palette.secRgb, (1 - p2) * 0.56);
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([7, 7]);
+        ctx.beginPath();
+        ctx.arc(0, 0, runeR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // 放射星火
+      for (var s = 0; s < fx.sparks.length; s++) {
+        var sp = fx.sparks[s];
+        sp.age += dt;
+        if (sp.age >= sp.maxAge) continue;
+        var sl = 1 - sp.age / sp.maxAge;
+        var drag = Math.exp(-dt * 4.5);
+        sp.vx *= drag;
+        sp.vy *= drag;
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+
+        var spd = Math.hypot(sp.vx, sp.vy) || 1;
+        var nx = sp.vx / spd;
+        var ny = sp.vy / spd;
+        var tail = sp.len * sl;
+        ctx.strokeStyle = rgba(sp.sec ? palette.secRgb : palette.rgb, sl * 0.9);
+        ctx.lineWidth = Math.max(0.7, 1.9 * sl);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(sp.x - nx * tail, sp.y - ny * tail);
+        ctx.stroke();
+      }
+
+      // 微型旋转晶屑
+      for (var sh = 0; sh < fx.shards.length; sh++) {
+        var q = fx.shards[sh];
+        q.age += dt;
+        if (q.age >= q.maxAge) continue;
+        var ql = 1 - q.age / q.maxAge;
+        q.vx *= Math.exp(-dt * 2.8);
+        q.vy = q.vy * Math.exp(-dt * 2.4) + 120 * dt;
+        q.x += q.vx * dt;
+        q.y += q.vy * dt;
+        q.rot += q.rotSpd * dt;
+
+        ctx.save();
+        ctx.translate(q.x, q.y);
+        ctx.rotate(q.rot);
+        var sz = q.size * (0.45 + ql * 0.55);
+        ctx.fillStyle = rgba(palette.secRgb, ql * 0.72);
+        ctx.beginPath();
+        ctx.moveTo(0, -sz);
+        ctx.lineTo(sz * 0.58, 0);
+        ctx.lineTo(0, sz);
+        ctx.lineTo(-sz * 0.58, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // ---- 退出程序：玻璃碎裂与坠落动画 ----
+  function buildShatterGeometry(w, h) {
+    var cx = w * 0.5;
+    var cy = h * 0.5;
+    var maxR = Math.hypot(cx, cy) * 1.12;
+    var rayCount = 12;
+    var ringFracs = [0.15, 0.33, 0.57, 0.88, 1.18];
+
+    // 生成带锯齿偏移的放射射线节点矩阵 [ringIdx][rayIdx]
+    var angles = [];
+    for (var i = 0; i < rayCount; i++) {
+      angles.push((i / rayCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.22);
+    }
+    angles.sort(function (a, b) { return a - b; });
+
+    var rings = [];
+    for (var r = 0; r < ringFracs.length; r++) {
+      var pts = [];
+      for (var j = 0; j < rayCount; j++) {
+        var ang = angles[j] + (Math.random() - 0.5) * (r === 0 ? 0.08 : 0.14);
+        var dist = maxR * ringFracs[r] * (r === ringFracs.length - 1 ? 1.0 : (0.84 + Math.random() * 0.32));
+        pts.push({
+          x: cx + Math.cos(ang) * dist,
+          y: cy + Math.sin(ang) * dist
+        });
+      }
+      rings.push(pts);
+    }
+
+    // 生成裂纹折线（供扩散阶段绘制发光裂纹）
+    var crackLines = [];
+    for (var ri = 0; ri < rayCount; ri++) {
+      var line = [{ x: cx, y: cy }];
+      for (var rk = 0; rk < rings.length; rk++) {
+        line.push(rings[rk][ri]);
+      }
+      crackLines.push(line);
+    }
+
+    // 环状连接裂纹
+    var arcLines = [];
+    for (var ra = 0; ra < rings.length - 1; ra++) {
+      for (var rb = 0; rb < rayCount; rb++) {
+        var nextB = (rb + 1) % rayCount;
+        // 轻微随机跳过最外环少量连线，更自然
+        if (ra === rings.length - 2 && Math.random() < 0.2) continue;
+        arcLines.push([rings[ra][rb], rings[ra][nextB]]);
+      }
+    }
+
+    // 生成闭合玻璃碎片多边形
+    var shards = [];
+    function pushShard(poly, ringIdx) {
+      var sx = 0;
+      var sy = 0;
+      for (var pi = 0; pi < poly.length; pi++) {
+        sx += poly[pi].x;
+        sy += poly[pi].y;
+      }
+      sx /= poly.length;
+      sy /= poly.length;
+
+      var dx = sx - cx;
+      var dy = sy - cy;
+      var dist = Math.hypot(dx, dy) || 1;
+      var nx = dx / dist;
+      var ny = dy / dist;
+
+      // 中心碎片爆开更猛、略早松动
+      var centerFactor = Math.max(0.28, 1 - dist / maxR);
+      var blast = (120 + Math.random() * 190) * centerFactor + (ringIdx === 0 ? 110 : 0);
+
+      shards.push({
+        pts: poly,
+        cx: sx,
+        cy: sy,
+        x: 0,
+        y: 0,
+        vx: nx * blast + (Math.random() - 0.5) * 90,
+        vy: ny * blast * 0.7 - (45 + Math.random() * 140) * centerFactor,
+        gravity: 1680 + Math.random() * 680,
+        rot: 0,
+        rotVel: (Math.random() - 0.5) * (2.6 + centerFactor * 3.4),
+        tilt: 0,
+        tiltVel: (Math.random() - 0.5) * (2.2 + centerFactor * 3.0),
+        delay: ringIdx * 0.028 + Math.random() * 0.055,
+        glintPhase: Math.random() * Math.PI * 2,
+        opacity: 1
+      });
+    }
+
+    for (var s = 0; s < rayCount; s++) {
+      var ns = (s + 1) % rayCount;
+      // 中心三角扇片
+      pushShard([{ x: cx, y: cy }, rings[0][s], rings[0][ns]], 0);
+      // 外圈四边形碎片
+      for (var k = 0; k < rings.length - 1; k++) {
+        pushShard([rings[k][s], rings[k + 1][s], rings[k + 1][ns], rings[k][ns]], k + 1);
+      }
+    }
+
+    return {
+      cx: cx,
+      cy: cy,
+      maxR: maxR,
+      crackLines: crackLines,
+      arcLines: arcLines,
+      shards: shards
+    };
+  }
+
+  function captureLiveScene() {
+    var snap = document.createElement('canvas');
+    var snapScale = Math.min(window.devicePixelRatio || 1, FX_DPR_MAX);
+    snap.width = Math.max(1, Math.round(vw * snapScale));
+    snap.height = Math.max(1, Math.round(vh * snapScale));
+    var sctx = snap.getContext('2d');
+    if (!sctx) return snap;
+
+    // 以 CSS 像素坐标绘制，按 snapScale 采样保证 HiDPI 下碎屏画面清晰度
+    sctx.scale(snapScale, snapScale);
+
+    sctx.fillStyle = '#060609';
+    sctx.fillRect(0, 0, vw, vh);
+
+    var glCanvas = document.querySelector('#canvas-container canvas');
+    if (glCanvas && glCanvas.width > 0 && glCanvas.height > 0) {
+      try {
+        sctx.drawImage(glCanvas, 0, 0, vw, vh);
+      } catch (err) {
+        // 忽略偶发跨域/上下文异常，回退暗金渐变
+        var bg = sctx.createRadialGradient(vw * 0.5, vh * 0.5, 20, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.65);
+        bg.addColorStop(0, rgba(palette.rgb, 0.35));
+        bg.addColorStop(1, '#050508');
+        sctx.fillStyle = bg;
+        sctx.fillRect(0, 0, vw, vh);
+      }
+    }
+    return snap;
+  }
+
+  function notifyHostExitDone(isHostExit) {
+    // 仅宿主发起的碎屏退出才通知宿主收尾；独立浏览器预览不发送，避免页面脚本可驱动宿主退出
+    if (!isHostExit) return;
+    try {
+      var w = window.chrome && window.chrome.webview;
+      if (w && typeof w.postMessage === 'function') {
+        w.postMessage({ type: 'exitShatterDone' });
+      }
+    } catch (err) {
+      // 忽略
+    }
+  }
+
+  function drawCrackPath(lines, maxRadius, cx, cy, glowAlpha, lineWidth) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(1, maxRadius), 0, Math.PI * 2);
+    ctx.clip();
+
+    // 外层主题辉光
+    ctx.strokeStyle = rgba(palette.rgb, glowAlpha * 0.72);
+    ctx.lineWidth = lineWidth * 3.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      ctx.beginPath();
+      ctx.moveTo(ln[0].x, ln[0].y);
+      for (var p = 1; p < ln.length; p++) ctx.lineTo(ln[p].x, ln[p].y);
+      ctx.stroke();
+    }
+
+    // 中层亮白裂纹
+    ctx.strokeStyle = 'rgba(255, 250, 236, ' + Math.min(1, glowAlpha).toFixed(3) + ')';
+    ctx.lineWidth = lineWidth;
+    for (var j = 0; j < lines.length; j++) {
+      var ln2 = lines[j];
+      ctx.beginPath();
+      ctx.moveTo(ln2[0].x, ln2[0].y);
+      for (var p2 = 1; p2 < ln2.length; p2++) ctx.lineTo(ln2[p2].x, ln2[p2].y);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function updateAndDrawShatter(dt) {
+    if (!shatter || !shatter.active) return;
+
+    shatter.time += dt;
+    var t = shatter.time;
+    var T_CRACK = 0.38;   // 裂纹从中心扩散
+    var T_HOLD = 0.56;    // 短暂定格蓄力
+    var T_TOTAL = 1.66;   // 碎片坠落淡出结束
+
+    var geo = shatter.geo;
+    ctx.clearRect(0, 0, vw, vh);
+
+    if (t < T_HOLD) {
+      // Phase 1 & 2: 裂纹扩散 + 短暂定格蓄力
+      var crackP = Math.min(1, t / T_CRACK);
+      var crackEase = 1 - Math.pow(1 - crackP, 2.2);
+      var holdP = t > T_CRACK ? (t - T_CRACK) / (T_HOLD - T_CRACK) : 0;
+
+      // 冲击微震
+      var shakeAmp = t < T_CRACK ? (1 - crackP) * 6.5 : holdP * 2.2;
+      var sx = (Math.random() - 0.5) * shakeAmp * 2;
+      var sy = (Math.random() - 0.5) * shakeAmp * 2;
+
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.drawImage(shatter.snap, 0, 0, vw, vh);
+
+      // 中心初始冲击闪光
+      var flashAlpha = t < 0.16 ? (1 - t / 0.16) * 0.55 : holdP * 0.18;
+      if (flashAlpha > 0.01) {
+        var fg = ctx.createRadialGradient(geo.cx, geo.cy, 0, geo.cx, geo.cy, geo.maxR * 0.55);
+        fg.addColorStop(0, 'rgba(255, 255, 255, ' + Math.min(0.85, flashAlpha * 1.4).toFixed(3) + ')');
+        fg.addColorStop(0.3, rgba(palette.rgb, flashAlpha));
+        fg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = fg;
+        ctx.fillRect(0, 0, vw, vh);
+      }
+
+      // 放射裂纹 + 环状裂纹
+      var radius = geo.maxR * crackEase;
+      var glowAlpha = 0.72 + Math.sin(holdP * Math.PI) * 0.28;
+      drawCrackPath(geo.crackLines, radius, geo.cx, geo.cy, glowAlpha, 1.9 + holdP * 0.9);
+      if (crackP > 0.22) {
+        drawCrackPath(geo.arcLines, radius * 0.92, geo.cx, geo.cy, glowAlpha * 0.78, 1.2 + holdP * 0.6);
+      }
+
+      // 定格阶段边缘高亮暗角，突出破碎张力
+      if (holdP > 0) {
+        ctx.strokeStyle = rgba(palette.secRgb, holdP * 0.22);
+        ctx.lineWidth = 4;
+        ctx.strokeRect(2, 2, vw - 4, vh - 4);
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Phase 3: 玻璃碎片爆裂、3D 翻滚坠落并淡出
+    var st = t - T_HOLD;
+    var fallNorm = Math.min(1, st / (T_TOTAL - T_HOLD));
+
+    // 深邃虚空背底渐隐，露出桌面
+    ctx.fillStyle = 'rgba(4, 4, 8, ' + ((1 - fallNorm) * 0.35).toFixed(3) + ')';
+    ctx.fillRect(0, 0, vw, vh);
+
+    var anyVisible = false;
+    var shards = geo.shards;
+    for (var i = 0; i < shards.length; i++) {
+      var sh = shards[i];
+      var localT = st - sh.delay;
+      if (localT < 0) {
+        // 尚未脱离的一瞬，原位高亮微颤
+        anyVisible = true;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(sh.pts[0].x, sh.pts[0].y);
+        for (var p0 = 1; p0 < sh.pts.length; p0++) ctx.lineTo(sh.pts[p0].x, sh.pts[p0].y);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(shatter.snap, 0, 0, vw, vh);
+        ctx.strokeStyle = rgba(palette.secRgb, 0.82);
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
+      sh.vy += sh.gravity * dt;
+      sh.x += sh.vx * dt;
+      sh.y += sh.vy * dt;
+      sh.rot += sh.rotVel * dt;
+      sh.tilt += sh.tiltVel * dt;
+
+      var fadeStart = 0.58;
+      sh.opacity = localT > fadeStart ? Math.max(0, 1 - (localT - fadeStart) / 0.52) : 1;
+      if (sh.opacity <= 0.01) continue;
+      if (sh.cy + sh.y > vh + 260) continue;
+
+      anyVisible = true;
+      var scaleX = Math.cos(sh.tilt);
+      if (Math.abs(scaleX) < 0.08) scaleX = scaleX >= 0 ? 0.08 : -0.08;
+
+      ctx.save();
+      ctx.globalAlpha = sh.opacity;
+      ctx.translate(sh.cx + sh.x, sh.cy + sh.y);
+      ctx.rotate(sh.rot);
+      ctx.scale(scaleX, 1);
+      ctx.translate(-sh.cx, -sh.cy);
+
+      ctx.beginPath();
+      ctx.moveTo(sh.pts[0].x, sh.pts[0].y);
+      for (var p = 1; p < sh.pts.length; p++) ctx.lineTo(sh.pts[p].x, sh.pts[p].y);
+      ctx.closePath();
+
+      ctx.save();
+      ctx.clip();
+      ctx.drawImage(shatter.snap, 0, 0, vw, vh);
+
+      // 翻滚时的镜面高光闪过
+      var glint = Math.max(0, Math.sin(sh.tilt * 2 + sh.glintPhase));
+      if (glint > 0.25) {
+        ctx.fillStyle = rgba([255, 252, 240], (glint - 0.25) * 0.28);
+        ctx.fillRect(sh.cx - 260, sh.cy - 260, 520, 520);
+      }
+      ctx.restore();
+
+      // 玻璃断口亮边
+      ctx.strokeStyle = rgba(palette.secRgb, 0.72);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    if (t >= T_TOTAL || !anyVisible) {
+      shatter.active = false;
+      ctx.clearRect(0, 0, vw, vh);
+      if (!shatter.doneCalled) {
+        shatter.doneCalled = true;
+        if (typeof shatter.onDone === 'function') {
+          try { shatter.onDone(); } catch (err) { /* 忽略 */ }
+        }
+        notifyHostExitDone(shatter.isHostExit);
+      }
+      // 独立浏览器预览模式：1 秒后自动恢复画面，避免用户卡在黑屏
+      if (!shatter.isHostExit) {
+        setTimeout(function () {
+          document.body.classList.remove('mj-exiting');
+          shatter = null;
+        }, 650);
+      }
+    }
+  }
+
+  function triggerExitShatter(options) {
+    var opts = options || {};
+    var isHostExit = !!opts.isHostExit;
+    if (shatter && shatter.active) {
+      // 预览进行中收到宿主退出：升级为宿主退出，动画结束立即回发 exitShatterDone，避免宿主等兜底超时
+      if (isHostExit && !shatter.isHostExit) {
+        shatter.isHostExit = true;
+        document.body.classList.add('mj-exiting');
+      }
+      return;
+    }
+    if (!ensureCanvas()) {
+      notifyHostExitDone(isHostExit);
+      return;
+    }
+    var snap = captureLiveScene();
+    var geo = buildShatterGeometry(vw, vh);
+
+    // 清理运行时残留轨迹与光环
+    trail = [];
+    motes = [];
+    clicks = [];
+    cursor.alpha = 0;
+    cursor.targetAlpha = 0;
+
+    shatter = {
+      active: true,
+      time: 0,
+      snap: snap,
+      geo: geo,
+      onDone: typeof opts.onDone === 'function' ? opts.onDone : null,
+      doneCalled: false,
+      isHostExit: isHostExit
+    };
+
+    document.body.classList.add('mj-exiting');
+    wakeLoop();
+  }
+
+  // ---- 主循环（空闲时自动休眠以节省 CPU）----
+  function tick(ts) {
+    rafId = null;
+    if (!ensureCanvas()) return;
+
+    if (shatter && shatter.active) {
+      // 碎屏退出动画保持全帧率流畅播放
+      var dtS = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
+      lastDrawTs = ts;
+      updateAndDrawShatter(dtS);
+    } else {
+      // 运行时轨迹/点击特效限帧约 30fps，降低移动期 CPU 填充开销
+      if (hasActiveFx() && lastDrawTs && ts - lastDrawTs < RUNTIME_FRAME_MS) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      var dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
+      lastDrawTs = ts;
+      ctx.clearRect(0, 0, vw, vh);
+      updateAndDrawRuntime(dt);
+    }
+
+    if (hasActiveFx()) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  // ---- 首次使用引导卡片 ----
+  var ONBOARD_STORAGE_KEY = 'mj_onboard_done_v2';
+  var onboardSteps = [
+    {
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" opacity="0.45"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3 12h18"/></svg>',
+      title: '拖动旋转 · 探索星仪',
+      desc: '在桌面空白处按住鼠标左键拖动，即可自由旋转 3D 秘境星仪与神圣几何法阵，切换不同观赏视角。'
+    },
+    {
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg>',
+      title: '滚轮缩放 · 四境流光',
+      desc: '在桌面滚动滚轮可平滑拉近或拉远；随鼠标移动与点击将触发与当前主题联动的光轨、波纹与晶屑特效。'
+    },
+    {
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"/><path d="M8 21h8M12 18v3M14 11h4M16 9v4" opacity="0.85"/></svg>',
+      title: '控制台与系统托盘',
+      desc: '将鼠标移至屏幕右下角可唤醒控制台（切换主题、圆环、辉光与导出）；通过右下角托盘图标可设置开机自启或退出。'
+    }
+  ];
+  var onboardEl = null;
+  var onboardIdx = 0;
+  var onboardStepTimer = null;
+
+  function buildOnboard() {
+    if (onboardEl) return onboardEl;
+    onboardEl = document.createElement('div');
+    onboardEl.id = 'mj-onboard';
+    onboardEl.setAttribute('role', 'dialog');
+    onboardEl.setAttribute('aria-modal', 'true');
+    onboardEl.setAttribute('aria-label', '秘境星仪快速上手引导');
+    onboardEl.innerHTML =
+      '<div class="mj-ob-card">' +
+      '  <div class="mj-ob-header">' +
+      '    <span class="mj-ob-badge"><span class="mj-ob-dot"></span><span id="mj-ob-step-label">快速上手 · 1 / 3</span></span>' +
+      '    <button type="button" class="mj-ob-skip" id="mj-ob-skip">跳过引导</button>' +
+      '  </div>' +
+      '  <div class="mj-ob-body" id="mj-ob-body">' +
+      '    <div class="mj-ob-icon" id="mj-ob-icon"></div>' +
+      '    <div>' +
+      '      <div class="mj-ob-title" id="mj-ob-title"></div>' +
+      '      <div class="mj-ob-desc" id="mj-ob-desc"></div>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="mj-ob-footer">' +
+      '    <div class="mj-ob-dots" id="mj-ob-dots"></div>' +
+      '    <div class="mj-ob-actions">' +
+      '      <button type="button" class="mj-ob-btn-ghost" id="mj-ob-prev">上一步</button>' +
+      '      <button type="button" class="mj-ob-btn-primary" id="mj-ob-next">下一步</button>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>';
+    document.body.appendChild(onboardEl);
+
+    var dotsWrap = onboardEl.querySelector('#mj-ob-dots');
+    for (var i = 0; i < onboardSteps.length; i++) {
+      (function (idx) {
+        var dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'mj-ob-step-dot';
+        dot.setAttribute('aria-label', '第 ' + (idx + 1) + ' 步');
+        dot.addEventListener('click', function () { renderOnboardStep(idx); });
+        dotsWrap.appendChild(dot);
+      })(i);
+    }
+
+    onboardEl.querySelector('#mj-ob-skip').addEventListener('click', function () { hideOnboard(true); });
+    onboardEl.querySelector('#mj-ob-prev').addEventListener('click', function () {
+      if (onboardIdx > 0) renderOnboardStep(onboardIdx - 1);
+    });
+    onboardEl.querySelector('#mj-ob-next').addEventListener('click', function () {
+      if (onboardIdx < onboardSteps.length - 1) {
+        renderOnboardStep(onboardIdx + 1);
+      } else {
+        hideOnboard(true);
+      }
+    });
+
+    return onboardEl;
+  }
+
+  function renderOnboardStep(idx) {
+    if (!onboardEl) return;
+    onboardIdx = Math.max(0, Math.min(onboardSteps.length - 1, idx));
+    var body = onboardEl.querySelector('#mj-ob-body');
+    body.classList.add('mj-ob-switching');
+    // 取消上一次未触发的切换定时器，快速连点时只在回调内按最新 onboardIdx 渲染一次
+    if (onboardStepTimer !== null) {
+      clearTimeout(onboardStepTimer);
+      onboardStepTimer = null;
+    }
+
+    onboardStepTimer = setTimeout(function () {
+      onboardStepTimer = null;
+      if (!onboardEl) return;
+      var step = onboardSteps[onboardIdx];
+      onboardEl.querySelector('#mj-ob-step-label').textContent =
+        '快速上手 · ' + (onboardIdx + 1) + ' / ' + onboardSteps.length;
+      onboardEl.querySelector('#mj-ob-icon').innerHTML = step.icon;
+      onboardEl.querySelector('#mj-ob-title').textContent = step.title;
+      onboardEl.querySelector('#mj-ob-desc').textContent = step.desc;
+
+      var prevBtn = onboardEl.querySelector('#mj-ob-prev');
+      var nextBtn = onboardEl.querySelector('#mj-ob-next');
+      prevBtn.style.visibility = onboardIdx === 0 ? 'hidden' : 'visible';
+      nextBtn.textContent = onboardIdx === onboardSteps.length - 1 ? '开始探索' : '下一步';
+
+      var dots = onboardEl.querySelectorAll('.mj-ob-step-dot');
+      for (var d = 0; d < dots.length; d++) {
+        dots[d].classList.toggle('active', d === onboardIdx);
+      }
+      body.classList.remove('mj-ob-switching');
+    }, 90);
+  }
+
+  function showOnboard(startIdx) {
+    buildOnboard();
+    renderOnboardStep(typeof startIdx === 'number' ? startIdx : 0);
+    requestAnimationFrame(function () {
+      if (onboardEl) {
+        onboardEl.classList.add('mj-onboard-visible');
+        var focusTarget = onboardEl.querySelector('#mj-ob-next') || onboardEl.querySelector('#mj-ob-skip');
+        if (focusTarget && typeof focusTarget.focus === 'function') {
+          try { focusTarget.focus({ preventScroll: true }); } catch (err) { /* 忽略 */ }
+        }
+      }
+    });
+  }
+
+  function hideOnboard(markDone) {
+    if (onboardStepTimer !== null) {
+      clearTimeout(onboardStepTimer);
+      onboardStepTimer = null;
+    }
+    if (onboardEl) {
+      onboardEl.classList.remove('mj-onboard-visible');
+      if (document.activeElement && onboardEl.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+    }
+    if (markDone) {
+      try { localStorage.setItem(ONBOARD_STORAGE_KEY, '1'); } catch (err) { /* 忽略 */ }
+    }
+  }
+
+  // ---- 初始化与事件绑定 ----
+  function init() {
+    ensureCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    // 绑定主题切换联动
+    document.querySelectorAll('.theme-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        applyThemePalette(btn.dataset.theme);
+      });
+    });
+
+    // 绑定控制台标题栏「?」重播引导按钮
+    var guideBtn = document.getElementById('btn-guide');
+    if (guideBtn) {
+      guideBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        showOnboard(0);
+      });
+    }
+
+    // 独立浏览器环境下的真实指针事件；宿主环境由 preload.js 转发 cursor / clickEffect，
+    // 且宿主的 CDP 合成事件会再次触发 pointerdown，必须避免与宿主消息重复触发点击特效
+    if (!window.__XG_ENV__) {
+      window.addEventListener('pointermove', function (e) {
+        onCursorInput(e.clientX, e.clientY, true);
+      }, { passive: true });
+      document.addEventListener('pointerleave', function () {
+        cursor.inside = false;
+        cursor.pressed = false;
+        cursor.targetAlpha = 0;
+        wakeLoop();
+      }, { passive: true });
+      window.addEventListener('pointerdown', function (e) {
+        cursor.pressed = true;
+        onCursorInput(e.clientX, e.clientY, true);
+        spawnClickEffect(e.clientX, e.clientY);
+      }, { passive: true });
+      window.addEventListener('pointerup', function () {
+        cursor.pressed = false;
+      }, { passive: true });
+      window.addEventListener('pointercancel', function () {
+        cursor.pressed = false;
+      }, { passive: true });
+    }
+    // 窗口失焦时重置按下状态，避免 pointerup 丢失导致星环永久加速/循环无法静置休眠
+    window.addEventListener('blur', function () {
+      cursor.pressed = false;
+    }, { passive: true });
+
+    // 独立浏览器预览退出碎屏动画快捷键：Ctrl+Shift+E
+    window.addEventListener('keydown', function (e) {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'E' || e.key === 'e')) {
+        e.preventDefault();
+        triggerExitShatter({ isHostExit: false });
+      }
+    });
+
+    // 引导卡片 Esc 关闭（仅可见时响应）
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && onboardEl && onboardEl.classList.contains('mj-onboard-visible')) {
+        hideOnboard(true);
+      }
+    });
+
+    // 仅首次启动时温和呈现引导卡片（localStorage 去重；冒烟测试在截图前通过 API 隐藏）
+    var done = false;
+    try { done = localStorage.getItem(ONBOARD_STORAGE_KEY) === '1'; } catch (err) { /* 忽略 */ }
+    if (!done) {
+      setTimeout(function () { showOnboard(0); }, 1100);
+    }
+  }
+
+  // 对外暴露 API 供 preload.js / 宿主 / 调试调用
+  window.__MJ_FX__ = {
+    onCursor: onCursorInput,
+    onClick: spawnClickEffect,
+    setTheme: applyThemePalette,
+    triggerExitShatter: triggerExitShatter,
+    showOnboarding: showOnboard,
+    hideOnboarding: hideOnboard
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+  } else {
+    init();
+  }
+})();

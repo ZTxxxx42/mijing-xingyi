@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
 <#
-  秘境星仪 2.0.0 — 原生宿主构建脚本
+  秘境星仪 2.1.0 — 原生宿主构建脚本
   产物：dist\秘境星仪\（秘境星仪.exe + Microsoft.Web.WebView2.Core.dll + Microsoft.Web.WebView2.WinForms.dll
         + WebView2Loader.dll + app\）
   用法：powershell -ExecutionPolicy Bypass -File scripts\build-native.ps1

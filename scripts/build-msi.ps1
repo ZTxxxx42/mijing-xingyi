@@ -1,7 +1,7 @@
 ﻿#requires -Version 7.0
 <#
 .SYNOPSIS
-  构建「秘境星仪」2.0.0 x64 MSI 安装包（WiX 3.14 工具链，自包含）。
+  构建「秘境星仪」2.1.0 x64 MSI 安装包（WiX 3.14 工具链，自包含）。
 
 .DESCRIPTION
   流程：
@@ -9,7 +9,7 @@
     2. 若 .cache\wix314\bin\candle.exe 不存在，自动下载并校验解压 WiX 3.14.1 binaries
     3. 若 installer\wix\WixUI_zh-CN.wxl / WixUI_en-us.wxl 缺失，自动下载（仓库已提交副本）
     4. heat 收集源目录到 installer\obj\AppFiles.wxs（-ag 编译期生成稳定组件 GUID，XSL 注入快捷方式）
-    5. candle + light（-cultures:zh-cn，LZX 高压缩 -dcl:high，cab 内嵌）输出 release\秘境星仪-2.0.0-x64.msi
+    5. candle + light（-cultures:zh-cn，LZX 高压缩 -dcl:high，cab 内嵌）输出 release\秘境星仪-2.1.0-x64.msi
 
 .PARAMETER SourceDir
   直接指定待打包的应用目录（如桩目录），不会调用 build-native.ps1。相对路径按仓库根解析。
@@ -34,7 +34,7 @@ $ProgressPreference = 'SilentlyContinue'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repoRoot
 
-$productVersion = '2.0.0'
+$productVersion = '2.1.0'
 $productArch = 'x64'
 $wixZipUrl = 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip'
 $wxlBaseUrl = 'https://raw.githubusercontent.com/wixtoolset/wix3/wix3141rtm/src/ext/UIExtension/wixlib/'

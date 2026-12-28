@@ -9,8 +9,9 @@
 // ("Input.dispatchMouseEvent") 转发给页面：
 //   - 桌面空白处按住左键移动超过 3px：先补发 mousePressed（在越过阈值的位置），再发 mouseMoved，松开 mouseReleased
 //   - 单次点按（无位移）不转发，避免误触
-//   - 控制台可见且光标位于控制台面板 / 圆形按钮命中矩形内：转发 mousePressed/mouseMoved/mouseReleased
-//   - 控制台隐藏时不转发面板区域内的点击（该区域按桌面空白处理）
+//   - 光标位于页面可见命中区（控制台面板 / 圆形按钮 / 首次引导卡片，矩形由 preload 按可见性裁剪上报）内：
+//     转发 mousePressed/mouseMoved/mouseReleased
+//   - 命中区之外按桌面空白处理（单击忽略，位移超过阈值才判定拖拽旋转）
 //   - 滚轮由全局钩子（WheelHook）入队，tick 中消费 handleWheel（仅当光标位于桌面层时转发）
 //
 // 只在壁纸窗口 attached 期间运行；窗口销毁 / 退出 / reload 时由宿主调用 stop()/resetPanelState()。
@@ -86,6 +87,9 @@ namespace MijingXingyi
         private int lastCursorX = -1;
         private int lastCursorY = -1;
         private bool lastCursorInside;
+        private double lastFxX = -999;
+        private double lastFxY = -999;
+        private bool lastFxInside;
         private bool hover;
         private bool? lastOverDesktop;
 
@@ -309,12 +313,28 @@ namespace MijingXingyi
             SendCdp(core, json, "up");
         }
 
+        private static void PostFxMessage(CoreWebView2 core, string json)
+        {
+            if (core == null) return;
+            try
+            {
+                core.PostWebMessageAsJson(json);
+            }
+            catch (Exception)
+            {
+                // 特效消息为尽力而为，忽略偶发销毁竞态
+            }
+        }
+
         public void Start()
         {
             if (polling) return;
             polling = true;
             prevDown = WallpaperHost.IsLeftButtonDown();
             lastOverDesktop = null;
+            lastFxInside = false;
+            lastFxX = -999;
+            lastFxY = -999;
             ResetPress();
             DiscardWheel();
             Log.Info("[input] polling started (" + POLL_INTERVAL_MS + "ms)");
@@ -338,6 +358,9 @@ namespace MijingXingyi
             ResetPress();
             hover = false;
             lastOverDesktop = null;
+            lastFxInside = false;
+            lastFxX = -999;
+            lastFxY = -999;
             DiscardWheel();
         }
 
@@ -346,6 +369,9 @@ namespace MijingXingyi
         {
             panel = new PanelState();
             hover = false;
+            lastFxInside = false;
+            lastFxX = -999;
+            lastFxY = -999;
             ResetPress();
         }
 
@@ -355,7 +381,8 @@ namespace MijingXingyi
             PanelState p = new PanelState();
             p.Visible = visible;
             p.Collapsed = collapsed;
-            if (visible && hitRects != null)
+            // hitRects 已由 preload 按元素可见性裁剪（控制台隐藏时仍可含首次引导卡片矩形）
+            if (hitRects != null)
             {
                 for (int i = 0; i < hitRects.Count; i++)
                 {
@@ -434,6 +461,17 @@ namespace MijingXingyi
             DesktopHit hit = inside ? WallpaperHost.DesktopHitAt(cp.X, cp.Y) : null;
             lastOverDesktop = hit != null && hit.IsDesktop;
 
+            // ---- 运行时鼠标光轨 / 微准星位置同步（仅坐标变化 >=2px 或进出变化时发送）----
+            bool fxInside = inside && (hit != null && hit.IsDesktop);
+            if (fxInside != lastFxInside || (fxInside && (Math.Abs(cssX - lastFxX) >= 2.0 || Math.Abs(cssY - lastFxY) >= 2.0)))
+            {
+                lastFxInside = fxInside;
+                lastFxX = cssX;
+                lastFxY = cssY;
+                PostFxMessage(core, "{\"type\":\"cursor\",\"x\":" + F(cssX) + ",\"y\":" + F(cssY)
+                    + ",\"inside\":" + (fxInside ? "true" : "false") + "}");
+            }
+
             // ---- 左键边沿检测与转发 ----
             bool down = WallpaperHost.IsLeftButtonDown();
             bool downEdge = down && !prevDown;
@@ -455,23 +493,28 @@ namespace MijingXingyi
                         pressMode = PressMode.None;
                         statNonDesktopPresses++;
                     }
-                    else if (panel.Visible && PointInRects(cssX, cssY, panel.HitRects))
-                    {
-                        pressMode = PressMode.Panel;
-                        pressStartX = pressLastX = cssX;
-                        pressStartY = pressLastY = cssY;
-                        SendMouseDown(core, cssX, cssY);
-                        statPanelDowns++;
-                        if (verbose != null)
-                        {
-                            verbose("[input] panel down x=" + F(cssX) + " y=" + F(cssY));
-                        }
-                    }
                     else
                     {
-                        pressMode = PressMode.Pending;
-                        pressStartX = cssX;
-                        pressStartY = cssY;
+                        // 每次桌面点击均触发视觉波纹/星火/晶屑特效（不影响单击忽略防误触逻辑）
+                        PostFxMessage(core, "{\"type\":\"clickEffect\",\"x\":" + F(cssX) + ",\"y\":" + F(cssY) + "}");
+                        if (PointInRects(cssX, cssY, panel.HitRects))
+                        {
+                            pressMode = PressMode.Panel;
+                            pressStartX = pressLastX = cssX;
+                            pressStartY = pressLastY = cssY;
+                            SendMouseDown(core, cssX, cssY);
+                            statPanelDowns++;
+                            if (verbose != null)
+                            {
+                                verbose("[input] panel down x=" + F(cssX) + " y=" + F(cssY));
+                            }
+                        }
+                        else
+                        {
+                            pressMode = PressMode.Pending;
+                            pressStartX = cssX;
+                            pressStartY = cssY;
+                        }
                     }
                 }
             }

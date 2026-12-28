@@ -1,0 +1,274 @@
+/* 秘境星仪 — 运行时特效层、启动加载优化与首次使用引导样式 */
+
+:root {
+  --mj-accent: #ffba42;
+  --mj-accent-strong: #e5a032;
+  --mj-secondary: #ffe299;
+  --mj-glow: rgba(255, 186, 66, 0.36);
+  --mj-glow-soft: rgba(255, 186, 66, 0.10);
+  --mj-icon-glow: rgba(255, 200, 96, 0.20);
+  --mj-border: rgba(255, 198, 92, 0.28);
+}
+
+/* 启动加载层：精致星轨呼吸与排版层次 */
+#loader {
+  background: radial-gradient(circle at 50% 48%, rgba(36, 26, 12, 0.55) 0%, #060609 58%, #040407 100%);
+}
+.loader-title {
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.34em;
+  color: rgba(255, 245, 224, 0.94);
+  text-shadow: 0 0 18px rgba(255, 192, 82, 0.35);
+}
+.loader-sub {
+  margin-top: 6px;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: rgba(255, 255, 255, 0.52);
+}
+
+/* 运行时鼠标 / 点击 / 碎屏退出 全屏特效画布（不拦截任何输入） */
+#mj-fx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 35;
+  pointer-events: none;
+  display: block;
+}
+
+/* 退出碎屏时快速隐去控制台与底层画面 */
+body.mj-exiting #canvas-container {
+  transition: opacity 0.28s ease-out;
+  opacity: 0 !important;
+}
+body.mj-exiting .xg-console,
+body.mj-exiting #toast,
+body.mj-exiting #mj-onboard {
+  transition: opacity 0.16s ease-out !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 控制台标题栏中的引导重播小按钮 */
+#btn-guide {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  padding: 0;
+}
+#btn-guide:hover {
+  color: var(--mj-secondary);
+  border-color: var(--mj-border);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 10px var(--mj-glow);
+}
+
+/* 首次使用引导卡片（黑金毛玻璃星轨风格） */
+#mj-onboard {
+  position: fixed;
+  left: 50%;
+  bottom: 42px;
+  transform: translateX(-50%) translateY(16px) scale(0.97);
+  width: min(468px, calc(100vw - 32px));
+  z-index: 48;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.42s cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0.42s;
+}
+#mj-onboard.mj-onboard-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+.mj-ob-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(18, 17, 24, 0.88) 0%, rgba(10, 10, 15, 0.9) 100%);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--mj-border);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+    0 0 36px var(--mj-glow-soft);
+  padding: 18px 20px 16px;
+  color: #f5f3ef;
+}
+.mj-ob-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--mj-accent), transparent);
+  opacity: 0.78;
+}
+
+.mj-ob-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.mj-ob-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mj-secondary);
+}
+.mj-ob-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mj-accent);
+  box-shadow: 0 0 8px var(--mj-accent);
+}
+.mj-ob-skip {
+  background: none;
+  border: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.48);
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+.mj-ob-skip:hover {
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mj-ob-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-height: 64px;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.mj-ob-body.mj-ob-switching {
+  opacity: 0;
+  transform: translateY(4px);
+}
+.mj-ob-icon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 13px;
+  background: radial-gradient(circle at 35% 30%, var(--mj-icon-glow), rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--mj-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mj-secondary);
+  box-shadow: 0 0 18px var(--mj-glow);
+}
+.mj-ob-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.mj-ob-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #fff;
+  margin-bottom: 4px;
+}
+.mj-ob-desc {
+  font-size: 12px;
+  line-height: 1.62;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.mj-ob-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.mj-ob-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mj-ob-step-dot {
+  height: 5px;
+  width: 6px;
+  border-radius: 999px;
+  border: none;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.mj-ob-step-dot.active {
+  width: 22px;
+  background: var(--mj-accent);
+  box-shadow: 0 0 8px var(--mj-glow);
+}
+
+.mj-ob-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mj-ob-btn-ghost {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.8);
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.mj-ob-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.13);
+  color: #fff;
+}
+.mj-ob-btn-primary {
+  background: linear-gradient(135deg, var(--mj-accent) 0%, var(--mj-accent-strong) 100%);
+  border: 1px solid rgba(255, 240, 200, 0.45);
+  color: #141008;
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 6px 16px;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 4px 16px var(--mj-glow);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.mj-ob-btn-primary:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+.mj-ob-btn-primary:active {
+  transform: translateY(0) scale(0.97);
+}

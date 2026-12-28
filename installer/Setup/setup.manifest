@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="2.0.0.0" processorArchitecture="amd64" name="MijingXingyi.Setup" type="win32"/>
+  <assemblyIdentity version="2.1.0.0" processorArchitecture="amd64" name="MijingXingyi.Setup" type="win32"/>
   <description>秘境星仪 安装程序</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
@@ -22,9 +22,5 @@
       <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
     </application>
   </compatibility>
-  <application xmlns="urn:schemas-microsoft-com:asm.v3">
-    <windowsSettings>
-      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware>
-    </windowsSettings>
-  </application>
+  <!-- 不声明 dpiAware：由系统 DPI 虚拟化整体缩放自定义向导窗口，避免硬编码 96dpi 布局在高 DPI 下错位 -->
 </assembly>

@@ -1,7 +1,7 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  构建「秘境星仪」2.0.0 x64 安装引导程序（带金色应用图标的 EXE，内嵌 MSI）。
+  构建「秘境星仪」2.1.0 x64 安装引导程序（带金色应用图标的 EXE，内嵌 MSI）。
 
 .DESCRIPTION
   背景：Windows 资源管理器对 .msi 文件固定显示系统通用图标（Msi.Package\DefaultIcon = msiexec.exe,0，
@@ -9,18 +9,18 @@
   本脚本用 .NET Framework 自带 csc.exe 把 installer\Setup\Program.cs 编译为 WinExe：
     - 内嵌 release 下的 MSI 为托管资源（MijingXingyiSetup.EmbeddedMsi）
     - /win32icon 指定 assets\icon.ico（金色应用图标）
-    - 输出 release\秘境星仪-2.0.0-x64-安装.exe
+    - 输出 release\秘境星仪-2.1.0-x64-安装.exe
   运行时不下载/安装任何东西；双击后释放内嵌 MSI 到临时目录并调用 msiexec /i，结束后清理临时文件。
 
 .PARAMETER Msi
-  要内嵌的 MSI 路径，默认 release\秘境星仪-2.0.0-x64.msi。
+  要内嵌的 MSI 路径，默认 release\秘境星仪-2.1.0-x64.msi。
 
 .PARAMETER OutFile
-  输出 EXE 路径，默认 release\秘境星仪-2.0.0-x64-安装.exe。
+  输出 EXE 路径，默认 release\秘境星仪-2.1.0-x64-安装.exe。
 
 .EXAMPLE
   pwsh -NoProfile -File scripts\build-setup.ps1
-  pwsh -NoProfile -File scripts\build-setup.ps1 -Msi release\秘境星仪-2.0.0-x64.msi
+  pwsh -NoProfile -File scripts\build-setup.ps1 -Msi release\秘境星仪-2.1.0-x64.msi
 #>
 [CmdletBinding()]
 param(
@@ -33,7 +33,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repoRoot
 
-$productVersion = '2.0.0'
+$productVersion = '2.1.0'
 $productArch = 'x64'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $sourceFile = Join-Path $repoRoot 'installer\Setup\Program.cs'
@@ -85,6 +85,8 @@ try {
         /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 `
         "/win32icon:$iconFile" `
         "/win32manifest:$manifestFile" `
+        /r:System.Drawing.dll `
+        /r:System.Windows.Forms.dll `
         "/resource:$Msi,$resourceName" `
         "/out:$staging" `
         $sourceFile

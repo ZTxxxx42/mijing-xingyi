@@ -67,6 +67,8 @@ namespace MijingXingyi
         private bool attached;
         private string parentMode = "progman";
         private bool isQuitting;
+        private bool exitShatterPending;
+        private Timer exitFallbackTimer;
         private bool locked;
         private bool cleanedUp;
         private int attachRetries;
@@ -139,7 +141,7 @@ namespace MijingXingyi
                 delegate
                 {
                     WallpaperForm f = form;
-                    return attached && !isQuitting && !locked && f != null && !f.IsDisposed && !f.IsShutdown && f.IsCoreAlive();
+                    return attached && !Exiting && !locked && f != null && !f.IsDisposed && !f.IsShutdown && f.IsCoreAlive();
                 },
                 delegate
                 {
@@ -245,6 +247,12 @@ namespace MijingXingyi
             return e;
         }
 
+        // 统一退出判据：正常退出中或碎屏退出等待窗口内，均不得再重建窗口/重启输入/显示托盘
+        private bool Exiting
+        {
+            get { return isQuitting || exitShatterPending; }
+        }
+
         private void UiPost(Action a)
         {
             if (a == null) return;
@@ -257,20 +265,35 @@ namespace MijingXingyi
             }
             catch (Exception ex)
             {
-                if (!isQuitting) Log.Error("[host] ui post failed: " + ex.Message);
+                if (!Exiting) Log.Error("[host] ui post failed: " + ex.Message);
+            }
+        }
+
+        // 始终异步投递到 UI 消息队列（即使当前已在 UI 线程），避免在 WebView2 消息回调内同步销毁控件
+        private void PostFinishQuit()
+        {
+            Control inv = uiInvoker;
+            if (inv == null || inv.IsDisposed) return;
+            try
+            {
+                inv.BeginInvoke((MethodInvoker)delegate { FinishQuit(); });
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[host] async finish quit post failed: " + ex.Message);
             }
         }
 
         private bool IsCurrent(WallpaperForm f)
         {
-            return f != null && ReferenceEquals(form, f) && !f.IsDisposed && !f.IsShutdown && !isQuitting;
+            return f != null && ReferenceEquals(form, f) && !f.IsDisposed && !f.IsShutdown && !Exiting;
         }
 
-        private void PostToPage(string jsonStr)
+        private bool PostToPage(string jsonStr)
         {
             WallpaperForm f = form;
-            if (f == null) return;
-            f.PostJson(jsonStr);
+            if (f == null) return false;
+            return f.PostJson(jsonStr);
         }
 
         private void SendShown()
@@ -308,7 +331,7 @@ namespace MijingXingyi
             try { startupTimer.Tick -= OnStartupTick; } catch (Exception) { }
             try { startupTimer.Dispose(); } catch (Exception) { }
             startupTimer = null;
-            if (isQuitting) return;
+            if (Exiting) return;
 
             Log.Info("[host] startup exe=" + exePath + " appDir=" + appDir + " userDataDir=" + userDataDir);
             // 对齐旧 whenReady 顺序：syncLoginItemPath → createTray → createWallpaperWindow → startVerifyLoop → startWheelHook
@@ -323,7 +346,7 @@ namespace MijingXingyi
 
         private void CreateWallpaperWindow()
         {
-            if (isQuitting || form != null) return;
+            if (Exiting || form != null) return;
             EnvInfo e = BuildEnv();
             env = e;
             WallpaperForm f = new WallpaperForm(e, appDir, preloadSource);
@@ -353,14 +376,14 @@ namespace MijingXingyi
             {
                 err = ex.GetType().Name + ": " + ex.Message;
             }
-            if (isQuitting || !IsCurrent(f)) return;
+            if (Exiting || !IsCurrent(f)) return;
             if (err != null)
             {
                 Log.Error("[wallpaper] webview2 init failed: " + err);
                 initFailCount++;
                 int delay = InitRetryDelay(initFailCount);
                 DestroyWallpaperWindow();
-                if (isQuitting) return;
+                if (Exiting) return;
                 ScheduleInitRetry(delay);
                 return;
             }
@@ -402,7 +425,7 @@ namespace MijingXingyi
 
         private void ScheduleInitRetry(int delay)
         {
-            if (isQuitting) return;
+            if (Exiting) return;
             if (initRetryTimer == null)
             {
                 initRetryTimer = new Timer();
@@ -417,7 +440,7 @@ namespace MijingXingyi
         private void OnInitRetryTick(object sender, EventArgs e)
         {
             try { initRetryTimer.Stop(); } catch (Exception) { }
-            if (isQuitting) return;
+            if (Exiting) return;
             if (form != null) return;
             Log.Info("[wallpaper] retrying webview2 initialization");
             CreateWallpaperWindow();
@@ -425,7 +448,7 @@ namespace MijingXingyi
 
         private void ScheduleAttach(int delay)
         {
-            if (isQuitting) return;
+            if (Exiting) return;
             if (attachTimer == null)
             {
                 attachTimer = new Timer();
@@ -445,7 +468,7 @@ namespace MijingXingyi
 
         private void AttachNow()
         {
-            if (isQuitting) return;
+            if (Exiting) return;
             WallpaperForm f = form;
             if (f == null || f.IsDisposed || f.IsShutdown) return;
             if (!f.IsCoreAlive()) return;
@@ -516,7 +539,7 @@ namespace MijingXingyi
 
         private void ScheduleRebuild()
         {
-            if (isQuitting) return;
+            if (Exiting) return;
             if (rebuildTimer != null && rebuildTimer.Enabled) return;
             int delay = RebuildDelay(rebuildFailCount);
             if (rebuildFailCount < 30) rebuildFailCount++;
@@ -540,7 +563,7 @@ namespace MijingXingyi
         private void OnRebuildTimerTick(object sender, EventArgs e)
         {
             try { rebuildTimer.Stop(); } catch (Exception) { }
-            if (isQuitting) return;
+            if (Exiting) return;
             if (ShouldLog("rebuild-run", REBUILD_FAIL_LOG_THROTTLE_MS))
             {
                 Log.Info("[wallpaper] rebuilding wallpaper window (backoff=" + RebuildDelay(rebuildFailCount) + "ms)");
@@ -579,7 +602,7 @@ namespace MijingXingyi
 
         private void StartInput()
         {
-            if (isQuitting || locked) return;
+            if (Exiting || locked) return;
             if (inputTimer != null && !inputTimer.Enabled) inputTimer.Start();
             input.Start();
         }
@@ -592,7 +615,7 @@ namespace MijingXingyi
 
         private void OnInputTick(object sender, EventArgs e)
         {
-            if (isQuitting || locked) return;
+            if (Exiting || locked) return;
             try { input.Tick(); } catch (Exception ex) { Log.Error("[input] tick failed: " + ex.Message); }
         }
 
@@ -612,7 +635,7 @@ namespace MijingXingyi
 
         private void OnVerifyTick(object sender, EventArgs e)
         {
-            if (isQuitting || locked) return;
+            if (Exiting || locked) return;
             RetryWheelHookIfNeeded();
             WallpaperForm f = form;
             if (f == null || f.IsDisposed || !N.IsWindow(f.Handle))
@@ -693,7 +716,7 @@ namespace MijingXingyi
             // 成功导航：重置重建退避计数
             rebuildFailCount = 0;
             // 对应旧 did-finish-load：若已挂载则再次触发页面控制台显示计时
-            if (attached && !isQuitting && IsCurrent(form)) SendShown();
+            if (attached && !Exiting && IsCurrent(form)) SendShown();
         }
 
         private void OnNavigationFailedPermanently()
@@ -731,6 +754,17 @@ namespace MijingXingyi
             object typeObj;
             msg.TryGetValue("type", out typeObj);
             string type = typeObj as string;
+            if (type == "exitShatterDone")
+            {
+                if (!exitShatterPending)
+                {
+                    Log.Info("[host] ignore stale exitShatterDone (not in exit shatter)");
+                    return;
+                }
+                Log.Info("[host] exit shatter completed");
+                PostFinishQuit();
+                return;
+            }
             if (type == "state")
             {
                 OnPageState(msg);
@@ -839,7 +873,7 @@ namespace MijingXingyi
 
         private void EnableCdpFallback()
         {
-            if (isQuitting || cdpFallbackEnabled) return;
+            if (Exiting || cdpFallbackEnabled) return;
             WallpaperForm f = form;
             if (f == null || f.Core == null) return;
             try
@@ -867,7 +901,7 @@ namespace MijingXingyi
 
         private void HandleDisplayChanged()
         {
-            if (isQuitting) return;
+            if (Exiting) return;
             EnvInfo newEnv = BuildEnv();
             Log.Info("[display] settings changed bounds=" + newEnv.Bounds.Width + "x" + newEnv.Bounds.Height
                 + "@" + newEnv.Bounds.Left + "," + newEnv.Bounds.Top
@@ -950,7 +984,7 @@ namespace MijingXingyi
 
         private void HandleSessionSwitch(SessionSwitchReason reason)
         {
-            if (isQuitting) return;
+            if (Exiting) return;
             if (IsLockReason(reason))
             {
                 if (locked) return;
@@ -1042,7 +1076,7 @@ namespace MijingXingyi
 
         private void OnTrayMouseClick(object sender, MouseEventArgs e)
         {
-            if (isQuitting) return;
+            if (Exiting) return;
             if (e.Button == MouseButtons.Left)
             {
                 if (trayClickTimer == null) return;
@@ -1061,7 +1095,7 @@ namespace MijingXingyi
         private void OnTrayClickTimerTick(object sender, EventArgs e)
         {
             try { trayClickTimer.Stop(); } catch (Exception) { }
-            if (isQuitting || tray == null || trayMenu == null) return;
+            if (Exiting || tray == null || trayMenu == null) return;
             Log.Info("[tray] click -> popup menu");
             try
             {
@@ -1179,11 +1213,11 @@ namespace MijingXingyi
 
         private void OnActivateSignaled(object state, bool timedOut)
         {
-            if (timedOut || isQuitting) return;
+            if (timedOut || Exiting) return;
             Log.Info("[single-instance] second launch detected");
             UiPost(delegate
             {
-                if (isQuitting) return;
+                if (Exiting) return;
                 try
                 {
                     if (tray != null) tray.ShowBalloonTip(5000, APP_TITLE, BALLOON_TEXT, ToolTipIcon.Info);
@@ -1200,8 +1234,54 @@ namespace MijingXingyi
         private void QuitApp()
         {
             if (isQuitting) return;
+            if (exitShatterPending) return;
             Log.Info("[host] quit requested");
+
+            WallpaperForm f = form;
+            bool canShatter = attached && !locked && f != null && !f.IsDisposed && !f.IsShutdown && f.IsCoreAlive();
+            if (canShatter)
+            {
+                exitShatterPending = true;
+                // 立即隐藏托盘图标与停止输入轮询，让用户感知响应并播放碎屏退出动画
+                try { input.Stop("exit-shatter"); } catch (Exception) { }
+                try { wheelHook.Stop("exit-shatter"); } catch (Exception) { }
+                StopAndDisposeTimer(ref inputTimer);
+                StopAndDisposeTimer(ref verifyTimer);
+                StopAndDisposeTimer(ref rebuildTimer);
+                StopAndDisposeTimer(ref attachTimer);
+                StopAndDisposeTimer(ref initRetryTimer);
+                StopAndDisposeTimer(ref startupTimer);
+                if (tray != null)
+                {
+                    try { tray.Visible = false; } catch (Exception) { }
+                }
+                // 先建兜底定时器再投递 exitShatter；3000ms 须大于 app/fx.js 碎屏动画 T_TOTAL=1.66s 并留足余量
+                exitFallbackTimer = new Timer();
+                exitFallbackTimer.Interval = 3000;
+                exitFallbackTimer.Tick += delegate
+                {
+                    StopAndDisposeTimer(ref exitFallbackTimer);
+                    Log.Info("[host] exit shatter fallback timeout reached");
+                    FinishQuit();
+                };
+                exitFallbackTimer.Start();
+                if (!PostToPage("{\"type\":\"exitShatter\"}"))
+                {
+                    Log.Warn("[host] exit shatter message not delivered; finishing quit");
+                    FinishQuit();
+                    return;
+                }
+                return;
+            }
+
+            FinishQuit();
+        }
+
+        private void FinishQuit()
+        {
+            if (isQuitting) return;
             isQuitting = true;
+            StopAndDisposeTimer(ref exitFallbackTimer);
             Cleanup();
             try { ExitThread(); } catch (Exception) { }
         }
@@ -1217,6 +1297,7 @@ namespace MijingXingyi
             StopAndDisposeTimer(ref initRetryTimer);
             StopAndDisposeTimer(ref inputTimer);
             StopAndDisposeTimer(ref startupTimer);
+            StopAndDisposeTimer(ref exitFallbackTimer);
 
             try { SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged; } catch (Exception) { }
             try { SystemEvents.SessionSwitch -= OnSessionSwitch; } catch (Exception) { }
