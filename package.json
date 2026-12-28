@@ -1,6 +1,6 @@
 {
   "name": "mijing-xingyi",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "秘境星仪 — 基于 Three.js 的桌面 3D 动态壁纸应用（C# 原生宿主 + 系统 WebView2）",
   "private": true,
   "author": "秘境星仪",

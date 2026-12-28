@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 性能采样（原生宿主版 2.1.0，零外部依赖，仅 Node 内置模块 + PowerShell 只读查询）
+ * 性能采样（原生宿主版 2.1.1，零外部依赖，仅 Node 内置模块 + PowerShell 只读查询）
  *
  * 测量项：
  *   a) 冷启动：spawn → CDP target 出现；spawn → canvas/WebGL/面板就绪（默认 3 次，可 --runs 覆盖）
@@ -776,7 +776,7 @@ function formatReport(ctx) {
   L.push(`  dist 总大小:          ${appStats.bytes} 字节（${mib(appStats.bytes)} MiB）` + (distStats.files !== appStats.files ? `；dist 下共 ${distStats.files} 个文件 / ${distStats.bytes} 字节` : ''));
   L.push(`  dist\\秘境星仪 目录:   ${appStats.files} 个文件，${appStats.bytes} 字节（${mib(appStats.bytes)} MiB）`);
   L.push(`  宿主 exe:             ${exeStat.size} 字节（${mib(exeStat.size)} MiB）`);
-  L.push('  注: 基线核对——2.1.0（含 fx.css/fx.js 引导与特效、60fps 帧间隔节流）应为 30 文件 2,424,507 字节，exe 392,704 字节。');
+  L.push('  注: 基线核对——2.1.1（含 fx.css/fx.js 引导、特效与主题星盘自定义光标、60fps 帧间隔节流）应为 30 文件 2,444,230 字节，exe 392,704 字节。');
   L.push('');
 
   // ---- 旧 Electron 对比 ----

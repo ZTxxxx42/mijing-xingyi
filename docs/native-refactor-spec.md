@@ -1,14 +1,18 @@
 # 秘境星仪 v2.0.0 原生重构规格（Electron → C# + WebView2）
 
-> **状态：v2.0.0 已完成（历史）；当前版本 v2.1.0 已交付**——原生宿主、构建/打包脚本、MSI 安装包与自绘向导 EXE 安装引导程序均已落地。v2.0.0 的交付物与正文保留为历史；v2.1.0 的变更、构建核验与产物清单见文末「v2.1.0 更新记录」。
+> **状态：v2.0.0 已完成（历史）、v2.1.0 已交付（历史）；当前版本 v2.1.1 已交付**——原生宿主、构建/打包脚本、MSI 安装包与自绘向导 EXE 安装引导程序均已落地。v2.0.0 与 v2.1.0 的交付物与正文保留为历史；v2.1.1 的变更、构建核验与产物清单见文末「v2.1.1 更新记录」。
 >
-> **v2.1.0 最终交付物**：`release/秘境星仪-2.1.0-x64.msi`（1,503,232 字节，约 1.43 MB，SHA256 `FEC8CBFD9132C728BB3900239F2FBDF4874E677F351C3A245E4F942C23040AD2`）；`release/秘境星仪-2.1.0-x64-安装.exe`（1,680,384 字节，约 1.60 MB，SHA256 `9213D74A3A02AC00968A1511D598A20E855F633137666F3E1F09B0C9793322D8`，带金色图标、760×476 自定义安装向导，内嵌同一份 MSI，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。`dist\秘境星仪\` 30 个文件共 2,424,507 字节（2.31 MB），宿主 exe 392,704 字节。ProductCode `{C7D7BAF1-29F3-469A-975C-A8D99646A5F8}`，UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`（`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`）。
+> **v2.1.1 最终交付物**：`release/秘境星仪-2.1.1-x64.msi`（1,511,424 字节，约 1.44 MB / 1.43 MiB，SHA256 `045F2B0E4A47D2CEE66D9130D3EBB8458FEDA725B57CA30FBC608DDD3EB59AEA`）；`release/秘境星仪-2.1.1-x64-安装.exe`（1,688,576 字节，约 1.61 MB / 1.60 MiB，SHA256 `D6EB83ED76819730856350B02D1248B395B6152A4A179B51A5F910A1A4F458F9`，带金色图标、760×476 自定义安装向导，内嵌同一份 MSI，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。`dist\秘境星仪\` 30 个文件共 2,444,230 字节（约 2.33 MB），宿主 exe 392,704 字节。ProductCode `{02DEF438-CB1E-440C-88C0-B8C96EBDB8EA}`，UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`（`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`，支持从 1.x / 2.0.0 / 2.1.0 直接升级）。
 >
-> **构建顺序（v2.1.0）**：`scripts/build-native.ps1` → `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（21 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`）。
+> **构建顺序（v2.1.1）**：`scripts/build-native.ps1` → `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（21 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`，性能基准沿用 2.1.0）。
 >
-> **v2.1.0 新特性索引**：启动加载排版（「秘境星仪 / 正在唤醒神圣几何法阵...」）；`app/fx.css` + `app/fx.js`（鼠标拖尾 / 微准星、点击特效、`#mj-fx-canvas`、空闲休眠）；主题星盘自定义光标（独立浏览器模式 `html.mj-custom-cursor` 自绘星盘光标，空闲约 3.6 s 交还 `html.mj-cursor-idle` CSS 静态星盘、指针不消失，`#loader` 始终显示 CSS 星盘；宿主模式保持系统指针可见、仅交互命中区叠加 30 px 星盘位图并在命中区内跳过空闲淡出）；首次启动引导卡片 `#mj-onboard` 与 `?` 按钮 `#btn-guide` 重播；宿主 → 页面消息 `cursor`（含 `interactive`）/ `clickEffect` / `exitShatter` 与页面 → 宿主 `exitShatterDone`，宿主 `Exiting` 谓词与 3000 ms 兜底；preload `hitRects` 纳入引导卡片；安装引导程序自绘向导 UI 与真实退出码（0 / 3010 / 1641 / 1602）；版本 2.1.0 与新 ProductCode。
+> **v2.1.1 新特性索引**：主题星盘自定义光标（独立浏览器预览 `html.mj-custom-cursor` 自绘星盘光标，基础区域 `cursor: none`，四套主题 data-URI SVG 星盘，交互控件 `var(--mj-cursor-pointer)`、文本输入 `text`、`#loader` 始终 CSS 星盘；空闲 3.6 s 由 `html.mj-cursor-idle` 交还 CSS 静态星盘、唤醒时抬升星环 alpha ≥0.85 再撤回；恢复系统指针覆盖出窗 / 失焦 / 页面隐藏 / 拖拽出窗松手 / 碎屏退出）；宿主模式绝不隐藏系统指针，仅 `cursor.interactive`（桌面层且命中 `panel.HitRects` 交互区）时在 `#mj-fx-canvas` 叠加 30 px 主题星盘并跳过空闲淡出、点击可唤回；`InputForwarder` `cursor` 消息新增 `interactive`，preload 四参数转发 `onCursor(x, y, inside, interactive)`；smoke 必需检查 19→21（`fxCursorThemeOk`、`fxCursorHostNoHideOk`）；版本 2.1.1 与新 ProductCode。
 >
-> **v2.0.0 历史交付物（v2.0.0 历史）**：`release/秘境星仪-2.0.0-x64.msi`（1,490,944 字节）；`release/秘境星仪-2.0.0-x64-安装.exe`（1,644,032 字节，ProductCode `{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}`），已由 2.1.0 取代。
+> **v2.1.0 新特性索引（历史）**：启动加载排版（「秘境星仪 / 正在唤醒神圣几何法阵...」）；`app/fx.css` + `app/fx.js`（鼠标拖尾 / 微准星、点击特效、`#mj-fx-canvas`、空闲休眠）；首次启动引导卡片 `#mj-onboard` 与 `?` 按钮 `#btn-guide` 重播；宿主 → 页面消息 `cursor` / `clickEffect` / `exitShatter` 与页面 → 宿主 `exitShatterDone`，宿主 `Exiting` 谓词与 3000 ms 兜底；preload `hitRects` 纳入引导卡片；安装引导程序自绘向导 UI 与真实退出码（0 / 3010 / 1641 / 1602）；版本 2.1.0 与 ProductCode `{C7D7BAF1-29F3-469A-975C-A8D99646A5F8}`。
+>
+> **v2.1.0 历史交付物（已由 2.1.1 取代）**：`release/秘境星仪-2.1.0-x64.msi`（1,503,232 字节，约 1.43 MB，SHA256 `FEC8CBFD9132C728BB3900239F2FBDF4874E677F351C3A245E4F942C23040AD2`）；`release/秘境星仪-2.1.0-x64-安装.exe`（1,680,384 字节，约 1.60 MB，SHA256 `9213D74A3A02AC00968A1511D598A20E855F633137666F3E1F09B0C9793322D8`），`dist\秘境星仪\` 30 个文件共 2,424,507 字节（2.31 MB）。v2.1.0 安装包不再随仓库 `release/` 提供，GitHub Releases 的 v2.1.0 tag 仍保留其资产。
+>
+> **v2.0.0 历史交付物（v2.0.0 历史）**：`release/秘境星仪-2.0.0-x64.msi`（1,490,944 字节）；`release/秘境星仪-2.0.0-x64-安装.exe`（1,644,032 字节，ProductCode `{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}`），已由 2.1.1 取代。
 >
 > 本文件是本次重构的协作契约与历史记录，保留并在 README 中引用。文中提到的 `electron/*.js`、`scripts/afterPack.js` 均为重构前的旧版文件，已随 v2.0.0 移除，仅作对照说明；现行实现见 `native/`、`installer/`、`scripts/build-*.ps1`。
 >
@@ -21,7 +25,7 @@
 - 安装包体积：112 MB → 约 1.5–2.5 MB。
 - 常驻内存：Electron 数百 MB → WebView2 共享运行时约 100–150 MB，宿主 exe < 20 MB。
 - 功能与体验完全一致：全屏桌面壁纸层挂载（图标之下）、右下角交互控制台自动淡隐/悬停浮现、鼠标拖拽旋转、滚轮缩放、托盘（开机自启 / 重新加载 / 退出）、单实例。
-- 版本号：**2.0.0**（v2.0.0 历史；当前版本为 2.1.0，见文末「v2.1.0 更新记录」）；MSI 沿用 UpgradeCode `3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70`，实现从 Electron 1.x 的 MajorUpgrade 自动升级卸载。
+- 版本号：**2.0.0**（v2.0.0 历史；当前版本为 2.1.1，见文末「v2.1.1 更新记录」）；MSI 沿用 UpgradeCode `3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70`，实现从 Electron 1.x 的 MajorUpgrade 自动升级卸载。
 
 ## 工具链（本机已验证）
 
@@ -190,9 +194,11 @@ release/秘境星仪-2.0.0-x64-安装.exe  EXE 安装引导程序，内嵌同一
   - 输出 `SMOKE_OK` / `SMOKE_FAILED`；结束时只结束本次启动的进程树。
 - 可选补充：通过 CDP 在页面内检查拖拽/滚轮后相机变化（直接调用 `Input.dispatchMouseEvent` 或通过宿主转发验证），性能采样（进程工作集、启动耗时），写入 `release/perf-native.txt`。
 
-## v2.1.0 更新记录（v2.0.0 之后）
+## v2.1.0 更新记录（历史，v2.0.0 之后）
 
-> 本节记录 v2.1.0 相对上文 v2.0.0 规格的新增与变更。上文正文保留为 v2.0.0 历史；凡与本节冲突之处（产物名、ProductCode、安装引导界面、退出流程等），以本节为准。
+> 本节为 **v2.1.0 历史更新记录**，保留原文不变；v2.1.0 的 MSI 与 Setup 已由 v2.1.1 的对应文件取代，当前版本信息、ProductCode 与产物以文末「v2.1.1 更新记录」为准。
+>
+> 本节记录 v2.1.0 相对上文 v2.0.0 规格的新增与变更。上文正文保留为 v2.0.0 历史；凡与本节冲突之处（产物名、ProductCode、安装引导界面、退出流程等），以本节及文末「v2.1.1 更新记录」为准。
 
 ### 1. 版本与产物
 
@@ -297,6 +303,59 @@ preload 的 `hitRects` 变更：
 | 渲染帧率 | 54.89 fps（165 帧 / 3005.8 ms，rAF 497 次） | 58.16 fps（rAF 回调口径，175 帧 / 3009.1 ms） |
 
 注：`渲染帧率` 为 `window.__mjRendered` 统计的实际渲染帧，rAF 回调次数与之一并记录；旧版 Electron 为未节流 rAF 回调口径。v2.1.0 空闲 CPU 由 v2.0.0 历史基线（空闲单核约 57.6%）进一步降至约 46.7%。内存、CPU、冷启动与帧率均随整机负载波动，以上为 2026-12-28 当次 `release/perf-native.txt` 实测值。
+
+## v2.1.1 更新记录（v2.1.0 之后）
+
+> 本节记录 v2.1.1 相对 v2.1.0 的新增与变更。上文 v2.0.0 规格与「v2.1.0 更新记录（历史）」保留为历史；凡与上文冲突之处（ProductCode、产物名与哈希、cursor 协议、冒烟检查项），以本节为准。
+
+### 1. 版本号（统一为 2.1.1）
+
+| 文件 | 字段 / 值 |
+| --- | --- |
+| `package.json` | `version` → `2.1.1` |
+| `native/Program.cs` | `APP_VERSION` → `"2.1.1"` |
+| `native/app.manifest` | `assemblyIdentity version` → `2.1.1.0` |
+| `installer/Setup/setup.manifest` | `assemblyIdentity version` → `2.1.1.0` |
+| `installer/Setup/Program.cs` | `AssemblyVersion` / `FileVersion` → `2.1.1.0`（Setup exe 的 `FileVersion` / `ProductVersion` 为 `2.1.1.0`，`OriginalFilename` 为 `秘境星仪-2.1.1-x64-安装.exe`） |
+| `installer/Product.wxs` | `Version="2.1.1"` |
+| `scripts/build-msi.ps1`、`scripts/build-setup.ps1` | `$productVersion = '2.1.1'` |
+
+### 2. 标识与升级
+
+- **ProductCode（新）**：`{02DEF438-CB1E-440C-88C0-B8C96EBDB8EA}`；**UpgradeCode（沿用）**：`{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`，`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`，支持从 Electron 1.x / 2.0.0 / 2.1.0 直接升级，旧版本自动卸载。
+- v2.1.0 ProductCode 历史值 `{C7D7BAF1-29F3-469A-975C-A8D99646A5F8}`（仅用于历史卸载命令）。
+- 卸载 v2.1.1：`msiexec /x {02DEF438-CB1E-440C-88C0-B8C96EBDB8EA} /qn`。
+
+### 3. 变更摘要
+
+1. **独立浏览器预览模式 —— 主题星盘自定义光标**：`html.mj-custom-cursor` 下基础区域 `cursor: none`，按四套主题以 data-URI SVG 星盘作为指针；交互控件使用 `var(--mj-cursor-pointer)`，文本输入使用 `text`，`#loader` 始终为 CSS 星盘。空闲约 3.6 s 时通过 `html.mj-cursor-idle` 交还 CSS 静态星盘，唤醒时先将星环 alpha 抬升至 ≥0.85 再撤回自定义光标。恢复系统指针的路径覆盖 `pointerleave` / `mouseleave` / `visibilitychange` / `pagehide` / `beforeunload` / `blur`、拖拽出窗松手（`pointerup` / `pointercancel`）以及碎屏退出（`isExiting` 守卫与 `body.mj-exiting` 兜底 `cursor: auto` 与 `pointer-events: none`）。
+2. **原生宿主模式 —— 绝不隐藏系统指针**：仅当 `cursor.interactive` 为真（指针位于桌面层且命中 `panel.HitRects` 交互区）时，在 `#mj-fx-canvas` 叠加 30 px 主题星盘并跳过空闲淡出、点击可唤回；native 侧不存在任何系统光标隐藏 API（未使用 `ShowCursor` / `SetSystemCursor` / `SetCursor` / `WM_SETCURSOR` / `LoadCursor`）。
+3. **cursor 协议扩展**：`InputForwarder` 的 `cursor` 消息新增 `interactive` 字段；preload 以四参数转发 `onCursor(x, y, inside, interactive)`。
+4. **冒烟检查 19 → 21 项**：`scripts/smoke.js` 新增必需检查 `fxCursorThemeOk`（主题切换后光标随主题更新，实测 `initialThemeKey=obsidianGold` → `celestialSilver`，`restoredMatchesInitial=true`）与 `fxCursorHostNoHideOk`（宿主模式不隐藏系统指针，实测 `true`）。
+5. **性能基线注记**：`scripts/perf.js` 的基线注记更新为 2.1.1 应为 `dist\秘境星仪\` 30 个文件、2,444,230 字节，宿主 exe 392,704 字节；渲染循环未改动。
+6. **文档同步**：`README.md` 与本节同步到 2.1.1（下载表、哈希、ProductCode、升级说明、版本历史）。
+
+### 4. 构建与核验实测（v2.1.1）
+
+1. `scripts/build-native.ps1` → `BUILD_OK`：`dist\秘境星仪\` 30 个文件、2,444,230 字节，宿主 exe 392,704 字节。
+2. `scripts/build-msi.ps1` → `release\秘境星仪-2.1.1-x64.msi`（1,511,424 字节）。
+3. `scripts/build-setup.ps1` → `release\秘境星仪-2.1.1-x64-安装.exe`（1,688,576 字节，内嵌同一份 MSI）。
+4. `node scripts/verify-setup.js` → 27 项检查全部通过，输出 `SETUP_VERIFY_OK`。
+5. `node scripts/smoke.js` → 21 项必需检查通过（含 `fxCursorThemeOk`、`fxCursorHostNoHideOk`），输出 `SMOKE_OK`。
+6. `node scripts/perf.js` → 输出 `PERF_OK`；渲染循环与特效性能路径未改动，性能与 2.1.0 基本持平，性能数据沿用上文 2.1.0 基准（见「性能实测（2.1.0，同机对比旧版 Electron）」）。
+
+### 5. 产物清单
+
+| 文件 | 大小 | SHA256 |
+| --- | --- | --- |
+| `release\秘境星仪-2.1.1-x64.msi` | 1,511,424 字节（约 1.44 MB） | `045F2B0E4A47D2CEE66D9130D3EBB8458FEDA725B57CA30FBC608DDD3EB59AEA` |
+| `release\秘境星仪-2.1.1-x64-安装.exe` | 1,688,576 字节（约 1.61 MB） | `D6EB83ED76819730856350B02D1248B395B6152A4A179B51A5F910A1A4F458F9` |
+| `dist\秘境星仪\` | 30 个文件，2,444,230 字节（约 2.33 MB） | —（入 MSI 打包） |
+| `dist\秘境星仪\秘境星仪.exe` | 392,704 字节 | — |
+
+GitHub Release v2.1.1 资产命名：`MijingXingyi-2.1.1-x64-Setup.exe`、`MijingXingyi-2.1.1-x64.msi`、`SHA256SUMS.txt`。
+
+> **取代关系**：v2.1.1 的 MSI 与 Setup 取代 v2.1.0 的对应文件，v2.1.0 安装包不再随仓库 `release/` 提供；其 Release 资产仍保留在 GitHub Releases 的 v2.1.0 tag 下。v2.1.0 的 ProductCode、产物大小与哈希仅作为历史记录保留在上文「v2.1.0 更新记录（历史）」中。
 
 ## 协作与提交
 
