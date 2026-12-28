@@ -1,4 +1,4 @@
-// 星轨 · 秘境星仪 — Windows 桌面壁纸层挂载（koffi → user32.dll）
+// 秘境星仪 — Windows 桌面壁纸层挂载（koffi → user32.dll）
 //
 // 目标：把 Electron 窗口挂进「桌面图标背后」的壁纸层，实现类似 Wallpaper Engine 的
 // 桌面壁纸效果：无边框、铺满主屏、不占任务栏、不进 Alt-Tab、不抢焦点，桌面图标

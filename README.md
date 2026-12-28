@@ -1,23 +1,25 @@
-# 星轨 · 秘境星仪（Electron 桌面版）
+# 秘境星仪（Electron 桌面版）
 
-将 Gemini Canvas 产物「星轨 · 秘境星仪 3D 动态壁纸」（单文件 Three.js 网页应用）离线化并封装为 Windows x64 MSI 安装包。启动后以**桌面壁纸模式**运行：铺满主屏、位于桌面图标下方、不占任务栏、不进 Alt-Tab，类似 Wallpaper Engine。
+将 Gemini Canvas 产物「星轨 · 秘境星仪 3D 动态壁纸」（单文件 Three.js 网页应用）离线化并封装为 Windows x64 MSI 安装包，应用名统一为**秘境星仪**。启动后以**桌面壁纸模式**运行：铺满主屏、位于桌面图标下方、不占任务栏、不进 Alt-Tab，类似 Wallpaper Engine。
+
+仓库：<https://github.com/ZTxxxx42/mijing-xingyi> · 发布页：<https://github.com/ZTxxxx42/mijing-xingyi/releases>
 
 ## 安装包
 
-- 路径：`release/星轨秘境星仪-1.2.0-x64.msi`（129,186,244 字节，约 123 MB）
-- SHA256：`ebc6dd82f7407c8543ced4928d51da445b411eb516703ad82db6a4f56719dffd`
+- 路径：`release/秘境星仪-1.3.0-x64.msi`（129,190,262 字节，约 123 MB）
+- SHA256：`812e6b2d291c71ca56437990e8a2955bd19d5346e2652043379c04227dd3419f`
 - 效果截图：`release/console-preview.png`（控制台浮现）、`drag-before.png` / `drag-after.png`（拖拽旋转前后）、`wheel-in.png` / `wheel-out.png`（滚轮缩放）
 
 分享给好友时直接发送该 MSI 即可：
 
 - 支持 Windows 10/11 x64，无需联网（Three.js、Tailwind、Inter 字体均已内置）。
 - **未做代码签名**：首次运行安装包时 SmartScreen 可能提示「未知发布者」，点「更多信息 → 仍要运行」。
-- 默认「仅为我安装」（普通用户，无需管理员权限）；安装完成后自动启动并直接成为桌面壁纸，桌面与开始菜单会创建「星轨 · 秘境星仪」快捷方式。
-- 卸载：Windows 设置 → 应用 → 已安装的应用 → 星轨秘境星仪。
+- 默认「仅为我安装」（普通用户，无需管理员权限）；安装完成后自动启动并直接成为桌面壁纸，桌面与开始菜单会创建「秘境星仪」快捷方式。
+- 卸载：Windows 设置 → 应用 → 已安装的应用 → 秘境星仪。
 
 ## 使用方式
 
-启动后直接成为桌面壁纸，桌面图标与右键菜单不受影响；系统托盘有「星轨 · 秘境星仪」图标作为控制入口。展示与交互合一：
+启动后直接成为桌面壁纸，桌面图标与右键菜单不受影响；系统托盘有「秘境星仪」图标作为控制入口。展示与交互合一：
 
 | 操作 | 作用 |
 | --- | --- |
@@ -83,9 +85,9 @@ Windows 11 24H2+（含本机 26H2 build 26300）的桌面是 raised 拓扑：`Pr
 
 ```powershell
 npm install
-npm run dist:msi     # 输出 release/星轨秘境星仪-<version>-x64.msi
+npm run dist:msi     # 输出 release/秘境星仪-<version>-x64.msi
 npm start            # 开发态运行
-node scripts/smoke.js --exe "release/win-unpacked/星轨秘境星仪.exe"   # 冒烟测试
+node scripts/smoke.js --exe "release/win-unpacked/秘境星仪.exe"   # 冒烟测试
 ```
 
 首次构建 electron-builder 会自动下载 Electron 与 WiX 工具链；国内网络可设置镜像：

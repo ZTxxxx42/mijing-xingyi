@@ -1,4 +1,4 @@
-// 星轨 · 秘境星仪 — Electron 主进程
+// 秘境星仪 — Electron 主进程
 // 纯 CommonJS。应用只有一种形态：窗口始终挂在 Windows 桌面壁纸层（Progman 子窗口，
 // 位于桌面图标之下、系统壁纸之上），不占任务栏、不进 Alt-Tab、不抢焦点，桌面右键仍是系统菜单。
 // 桌面层的鼠标拖拽旋转 / 滚轮缩放由本进程转发（electron/input.js + uiohook-napi），
@@ -11,7 +11,7 @@ const fs = require('fs');
 const wallpaper = require('./wallpaper');
 const { createInputForwarder } = require('./input');
 
-const APP_TITLE = '星轨 · 秘境星仪';
+const APP_TITLE = '秘境星仪';
 const ICON_PATH = path.join(__dirname, 'icon.ico');
 const APP_ROOT = path.resolve(__dirname, '..', 'app');
 const APP_ORIGIN = 'app://local';

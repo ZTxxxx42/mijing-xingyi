@@ -1,4 +1,4 @@
-// 星轨 · 秘境星仪 — 壁纸窗口 preload（sandbox:true、contextIsolation:true）
+// 秘境星仪 — 壁纸窗口 preload（sandbox:true、contextIsolation:true）
 //
 // 只做三件事，不改 app/index.html 的原有逻辑：
 //   1. 把控制区（#control-panel 的父级容器）固定到主屏右下角、按任务栏位置留出边距，并放大面板宽度；

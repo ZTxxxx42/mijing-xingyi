@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>星轨 · 秘境星仪 3D动态壁纸</title>
+    <title>秘境星仪 · 3D动态壁纸</title>
     <!-- Tailwind CSS 用于极简毛玻璃控制台（本地副本，离线可用） -->
     <script src="./vendor/tailwindcss.js"></script>
     <link href="./vendor/fonts/inter.css" rel="stylesheet">
@@ -137,7 +137,7 @@
     </div>
 
     <!-- 3D 渲染画布容器 -->
-    <div id="canvas-container" aria-label="星轨 3D 动态壁纸"></div>
+    <div id="canvas-container" aria-label="秘境星仪 3D 动态壁纸"></div>
 
     <!-- 顶部轻提示 Toast -->
     <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-xs tracking-wide text-white/95 shadow-2xl opacity-0 pointer-events-none transition-all duration-300">
@@ -2585,7 +2585,7 @@
                     composer.render();
                     const dataUrl = renderer.domElement.toDataURL('image/png', 1.0);
                     const link = document.createElement('a');
-                    link.download = `星轨壁纸-${THEMES[state.themeKey].name}-${Date.now()}.png`;
+                    link.download = `秘境星仪-${THEMES[state.themeKey].name}-${Date.now()}.png`;
                     link.href = dataUrl;
                     document.body.appendChild(link);
                     link.click();
