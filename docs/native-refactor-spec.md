@@ -1,12 +1,18 @@
 # 秘境星仪 v2.0.0 原生重构规格（Electron → C# + WebView2）
 
-> **状态：已完成（v2.0.0）**——原生宿主、构建/打包脚本、MSI 安装包与 EXE 安装引导程序均已落地，`release/秘境星仪-2.0.0-x64.msi` 与 `release/秘境星仪-2.0.0-x64-安装.exe` 已产出。
+> **状态：v2.0.0 已完成（历史）；当前版本 v2.1.0 已交付**——原生宿主、构建/打包脚本、MSI 安装包与自绘向导 EXE 安装引导程序均已落地。v2.0.0 的交付物与正文保留为历史；v2.1.0 的变更、构建核验与产物清单见文末「v2.1.0 更新记录」。
 >
-> 最终交付物：`release/秘境星仪-2.0.0-x64.msi`（1,490,944 字节）；`release/秘境星仪-2.0.0-x64-安装.exe`（1,644,032 字节，带金色图标的 EXE 安装引导程序，内嵌同一份 MSI，解决 Windows 资源管理器对 `.msi` 固定显示通用图标的问题，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。构建顺序：`scripts/build-native.ps1` → `scripts/build-msi.ps1` → `scripts/build-setup.ps1`，随后可用 `node scripts/verify-setup.js` 核验引导程序（内嵌 MSI 与 release MSI 字节级一致、图标、版本信息、参数边界、无残留）。
+> **v2.1.0 最终交付物**：`release/秘境星仪-2.1.0-x64.msi`（1,503,232 字节，约 1.43 MB，SHA256 `FEC8CBFD9132C728BB3900239F2FBDF4874E677F351C3A245E4F942C23040AD2`）；`release/秘境星仪-2.1.0-x64-安装.exe`（1,680,384 字节，约 1.60 MB，SHA256 `9213D74A3A02AC00968A1511D598A20E855F633137666F3E1F09B0C9793322D8`，带金色图标、760×476 自定义安装向导，内嵌同一份 MSI，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。`dist\秘境星仪\` 30 个文件共 2,424,507 字节（2.31 MB），宿主 exe 392,704 字节。ProductCode `{C7D7BAF1-29F3-469A-975C-A8D99646A5F8}`，UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`（`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`）。
+>
+> **构建顺序（v2.1.0）**：`scripts/build-native.ps1` → `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（19 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`）。
+>
+> **v2.1.0 新特性索引**：启动加载排版（「秘境星仪 / 正在唤醒神圣几何法阵...」）；`app/fx.css` + `app/fx.js`（鼠标拖尾 / 微准星、点击特效、`#mj-fx-canvas`、空闲休眠）；首次启动引导卡片 `#mj-onboard` 与 `?` 按钮 `#btn-guide` 重播；宿主 → 页面消息 `cursor` / `clickEffect` / `exitShatter` 与页面 → 宿主 `exitShatterDone`，宿主 `Exiting` 谓词与 3000 ms 兜底；preload `hitRects` 纳入引导卡片；安装引导程序自绘向导 UI 与真实退出码（0 / 3010 / 1641 / 1602）；版本 2.1.0 与新 ProductCode。
+>
+> **v2.0.0 历史交付物（v2.0.0 历史）**：`release/秘境星仪-2.0.0-x64.msi`（1,490,944 字节）；`release/秘境星仪-2.0.0-x64-安装.exe`（1,644,032 字节，ProductCode `{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}`），已由 2.1.0 取代。
 >
 > 本文件是本次重构的协作契约与历史记录，保留并在 README 中引用。文中提到的 `electron/*.js`、`scripts/afterPack.js` 均为重构前的旧版文件，已随 v2.0.0 移除，仅作对照说明；现行实现见 `native/`、`installer/`、`scripts/build-*.ps1`。
 >
-> 注：下文「目标」一节对常驻内存的预估偏乐观——实测高负载 WebGL 页面下，系统 WebView2 运行时子进程内存与旧版内置 Chromium 接近（宿主自身 WorkingSet 约 47.4 MiB）；完整实测数据见 README「性能实测」小节与 `release\perf-native.txt`。页面渲染循环已按 ≥15.5 ms 间隔节流（约 60 fps 封顶，实测实际渲染约 54 fps），并暴露 `window.__mjRendered` 供性能采样统计实际渲染帧。
+> 注：下文「目标」一节对常驻内存的预估偏乐观——实测高负载 WebGL 页面下，系统 WebView2 运行时子进程内存与旧版内置 Chromium 接近（宿主自身 WorkingSet 约 47.3 MiB）；完整实测数据见 README「性能实测」小节与 `release\perf-native.txt`。页面渲染循环已按 ≥15.5 ms 间隔节流（约 60 fps 封顶，实测实际渲染约 54.9 fps），并暴露 `window.__mjRendered` 供性能采样统计实际渲染帧。
 
 ## 目标
 
@@ -15,7 +21,7 @@
 - 安装包体积：112 MB → 约 1.5–2.5 MB。
 - 常驻内存：Electron 数百 MB → WebView2 共享运行时约 100–150 MB，宿主 exe < 20 MB。
 - 功能与体验完全一致：全屏桌面壁纸层挂载（图标之下）、右下角交互控制台自动淡隐/悬停浮现、鼠标拖拽旋转、滚轮缩放、托盘（开机自启 / 重新加载 / 退出）、单实例。
-- 版本号：**2.0.0**；MSI 沿用 UpgradeCode `3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70`，实现从 Electron 1.x 的 MajorUpgrade 自动升级卸载。
+- 版本号：**2.0.0**（v2.0.0 历史；当前版本为 2.1.0，见文末「v2.1.0 更新记录」）；MSI 沿用 UpgradeCode `3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70`，实现从 Electron 1.x 的 MajorUpgrade 自动升级卸载。
 
 ## 工具链（本机已验证）
 
@@ -51,8 +57,8 @@ installer/wix/*.wxl        中英文本地化
 installer/Setup/Program.cs EXE 安装引导程序源码（WinExe，C# 5）
 installer/Setup/setup.manifest  引导程序清单（asInvoker、DPI 感知）
 installer/license.rtf      （可选）许可文本
-release/秘境星仪-2.0.0-x64.msi   最终 MSI（git 忽略）
-release/秘境星仪-2.0.0-x64-安装.exe  EXE 安装引导程序，内嵌同一份 MSI（git 忽略）
+release/秘境星仪-2.0.0-x64.msi   最终 MSI（v2.0.0 历史，git 忽略）
+release/秘境星仪-2.0.0-x64-安装.exe  EXE 安装引导程序，内嵌同一份 MSI（v2.0.0 历史，git 忽略）
 .cache/                    构建缓存（git 忽略）
 ```
 
@@ -168,11 +174,11 @@ release/秘境星仪-2.0.0-x64-安装.exe  EXE 安装引导程序，内嵌同一
 
 ### 8. MSI（由打包 agent 负责，见下）
 
-- ProductName「秘境星仪」、Manufacturer「秘境星仪」、Version 2.0.0、UpgradeCode `3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70`、新 ProductCode GUID、`InstallScope="perUser"`、`Platform="x64"`、Language 2052 / Codepage 936。
+- ProductName「秘境星仪」、Manufacturer「秘境星仪」、Version 2.0.0（v2.0.0 历史）、UpgradeCode `3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70`、新 ProductCode GUID（v2.0.0 历史：`{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}`）、`InstallScope="perUser"`、`Platform="x64"`、Language 2052 / Codepage 936。
 - 安装目录：`[LocalAppDataFolder]Programs\秘境星仪`。
 - 文件：`dist\秘境星仪\**`（heat 收集）；桌面快捷方式与开始菜单快捷方式「秘境星仪」指向 `秘境星仪.exe`，图标 `assets\icon.ico`，WorkingDirectory=INSTALLDIR。
 - UI：WiX `WixUI_InstallDir` 或 `WixUI_Minimal`，zh-CN 本地化；ARP 图标/信息；可选完成页「立即启动」复选框。
-- 产物：`release\秘境星仪-2.0.0-x64.msi`；`light -dcl:high` 高压缩。
+- 产物：`release\秘境星仪-2.0.0-x64.msi`（v2.0.0 历史）；`light -dcl:high` 高压缩。
 - 测试不得破坏本机已有安装（仅用 `msiexec /a` 行政安装解包验证，或确认无已安装产品才做静默安装/卸载）。
 
 ### 9. 冒烟测试（由 testing agent 负责）
@@ -183,6 +189,113 @@ release/秘境星仪-2.0.0-x64-安装.exe  EXE 安装引导程序，内嵌同一
   - 校验：canvas 存在且尺寸>0、控制台存在、WebGL 版本、无 JS 异常、截图输出 `release/smoke-preview-native.png`。
   - 输出 `SMOKE_OK` / `SMOKE_FAILED`；结束时只结束本次启动的进程树。
 - 可选补充：通过 CDP 在页面内检查拖拽/滚轮后相机变化（直接调用 `Input.dispatchMouseEvent` 或通过宿主转发验证），性能采样（进程工作集、启动耗时），写入 `release/perf-native.txt`。
+
+## v2.1.0 更新记录（v2.0.0 之后）
+
+> 本节记录 v2.1.0 相对上文 v2.0.0 规格的新增与变更。上文正文保留为 v2.0.0 历史；凡与本节冲突之处（产物名、ProductCode、安装引导界面、退出流程等），以本节为准。
+
+### 1. 版本与产物
+
+| 项目 | v2.1.0 |
+| --- | --- |
+| 版本号 | 2.1.0：`package.json` `version`、`native/Program.cs` `APP_VERSION`、`native/app.manifest` 2.1.0.0、`installer/Setup/Program.cs` 程序集/文件版本 2.1.0.0、`installer/Setup/setup.manifest` 2.1.0.0、`installer/Product.wxs` `Version="2.1.0"`、`build-msi.ps1` / `build-setup.ps1` `$productVersion = '2.1.0'` |
+| ProductCode | `{C7D7BAF1-29F3-469A-975C-A8D99646A5F8}`（v2.0.0 为 `{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}`，已作废） |
+| UpgradeCode | `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`（不变） |
+| 升级策略 | `MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`，可从 v1.x / v2.0.0 自动升级；安装前自动关闭运行中的「秘境星仪.exe」 |
+| MSI | `release\秘境星仪-2.1.0-x64.msi`，1,503,232 字节（约 1.43 MB），SHA256 `FEC8CBFD9132C728BB3900239F2FBDF4874E677F351C3A245E4F942C23040AD2` |
+| EXE 引导程序 | `release\秘境星仪-2.1.0-x64-安装.exe`，1,680,384 字节（约 1.60 MB），SHA256 `9213D74A3A02AC00968A1511D598A20E855F633137666F3E1F09B0C9793322D8`，内嵌同一份 MSI |
+| dist | `dist\秘境星仪\` 共 30 个文件、2,424,507 字节（约 2.31 MB）；`秘境星仪.exe` 392,704 字节 |
+
+### 2. 新增与变更文件
+
+- `app/fx.css`（6,714 字节）：启动加载排版（`#loader`、`.loader-title`、`.loader-sub`）、特效画布 `#mj-fx-canvas`（`z-index: 35`、`pointer-events: none`）、引导卡片 `#mj-onboard`（`z-index: 48`）、`?` 按钮 `#btn-guide` 与四套主题色变量。
+- `app/fx.js`（41,003 字节）：运行时鼠标 / 点击特效、碎屏退出动画、首次使用引导卡片、加载遮罩收起与浏览器预览快捷键；对外暴露 `window.__MJ_FX__`（`onCursor`、`onClick`、`triggerExitShatter`）。
+- `app/index.html`（59,742 字节）：引入 `fx.css` / `fx.js`；加入加载排版 `#loader`（标题「秘境星仪」、副标题「正在唤醒神圣几何法阵...」）、`#mj-fx-canvas` 挂载点、`#mj-onboard` 容器与控制台 `?` 按钮 `#btn-guide`。
+- `native/HostContext.cs`：退出流程改为两阶段碎屏握手（`QuitApp` / `FinishQuit`、`exitShatterPending`、`exitFallbackTimer` 3000 ms、`Exiting` 谓词），并统一在各异步回调与定时器中以 `Exiting` 短路。
+- `native/InputForwarder.cs`：向页面投递 `cursor` 与 `clickEffect` 消息（见第 3 节）。
+- `native/web/preload.js`：转发宿主 `cursor` / `clickEffect` / `exitShatter` 消息给 `window.__MJ_FX__`；`hitRects` 纳入可见的引导卡片；监听 `#mj-onboard` 的 `class` 变化与 `transitionend` 重算 state；收到 `exitShatter` 而页面无特效模块时立即回 `exitShatterDone`。
+- `native/Program.cs`、`native/app.manifest`：版本升至 2.1.0 / 2.1.0.0。
+- `installer/Setup/Program.cs`、`installer/Setup/setup.manifest`：自绘安装向导 UI（见第 5 节）；版本 2.1.0.0，`asInvoker`，不声明 `dpiAware`。
+- `installer/Product.wxs`：Version 2.1.0、新 ProductCode。
+- `scripts/build-native.ps1`、`scripts/build-msi.ps1`、`scripts/build-setup.ps1`：版本号更新；`build-setup.ps1` 增加 `System.Drawing.dll` 引用（自绘界面需要）。
+- `scripts/verify-setup.js`：核验项扩充至 27 项（版本号从 `package.json` 读取；覆盖内嵌 MSI 与 release MSI 字节级一致、PE GUI 子系统、WinForms / Drawing 引用、清单 `asInvoker` 且无 `dpiAware`、`build-setup.ps1` 引用、`--help` 文案等），通过输出 `SETUP_VERIFY_OK`。
+- `scripts/smoke.js`：必需检查 19 项，新增 `fxApiOk`、`fxCanvasOk`、`fxCanvasCountOk`；通过输出 `SMOKE_OK`。
+- `scripts/perf.js`：保持不变（约 60 s，输出 `PERF_OK` 并写入 `release/perf-native.txt`）。
+
+### 3. 宿主 ↔ 页面消息协议（v2.1.0 新增）
+
+宿主 → 页面（`PostWebMessageAsJson` / `PostFxMessage`，preload 转发）：
+
+- `{"type":"cursor","x":<CSS px>,"y":<CSS px>,"inside":true|false}`：仅当「是否位于桌面层」变化，或位于桌面层且坐标相对上次发送变化 ≥ 2 CSS px 时发送。`inside` 为 true 的条件：光标在主屏内且 `WallpaperHost.DesktopHitAt`（`WindowFromPoint` + `GetAncestor(GA_ROOT)` 根类为 `Progman` / `WorkerW`）判定为桌面层。preload 调 `window.__MJ_FX__.onCursor(x, y, inside)`。
+- `{"type":"clickEffect","x":<CSS px>,"y":<CSS px>}`：桌面层左键按下边沿时发送，位于面板 `hitRects` 判定之前——即每次落在桌面层的左键按下都会触发波纹 / 星火 / 晶屑，随后才按 `hitRects` 决定是否以 Panel 模式转发给页面按钮。preload 调 `window.__MJ_FX__.onClick(x, y)`。
+- `{"type":"exitShatter"}`：托盘「退出」且满足碎屏播放条件时发送（见下）。
+
+页面 → 宿主（`window.chrome.webview.postMessage`）：
+
+- `{"type":"exitShatterDone"}`：页面碎屏动画播放结束（`T_TOTAL = 1.66 s`）后由 `fx.js` 发送。宿主仅在 `exitShatterPending` 为真时接受并转入 `FinishQuit()`；非 pending 状态收到的迟到消息记日志后忽略。
+
+退出握手流程：
+
+1. `QuitApp()`：若页面已挂载、未锁屏且 `CoreWebView2` 存活（`canShatter`），置 `exitShatterPending = true`，立即停止输入轮询与滚轮钩子，停止 `inputTimer` / `verifyTimer` / `rebuildTimer` / `attachTimer` / `initRetryTimer` / `startupTimer`，隐藏托盘图标；先创建 3000 ms 的 `exitFallbackTimer`（须大于动画 `T_TOTAL = 1.66 s` 并留余量），再发送 `exitShatter`；投递失败则直接 `FinishQuit()`。
+2. 收到 `exitShatterDone`（且 pending）或 3000 ms 兜底超时 → `FinishQuit()`：置 `isQuitting`、停掉兜底定时器、执行 `Cleanup()` 后退出消息循环。
+3. 不满足 `canShatter`（页面不可用、未挂载、锁屏、核心未就绪）时直接 `FinishQuit()`，不等待动画。
+4. `Exiting` 谓词：`isQuitting || exitShatterPending`。为真期间禁止重建窗口、重挂载、初始化重试、输入转发、显示设置刷新、托盘重建、发送 `hover` / `shown` 等（`HostContext.cs` 中所有相关入口均以 `Exiting` 短路）。
+5. 浏览器预览触发的碎屏（`triggerExitShatter({isHostExit:false})`）不回发 `exitShatterDone`；若预览进行中收到宿主 `exitShatter`，会升级为宿主退出并在动画结束时回发。
+
+preload 的 `hitRects` 变更：
+
+- 新增 `computeGuideRects()`：当 `#mj-onboard` 带有 `mj-onboard-visible` 类且宽高 > 0 时，以 `getBoundingClientRect()` 四舍五入生成矩形；即使控制台隐藏，引导卡片矩形仍独立上报（控制台 DOM 缺失时也只上报引导卡片）。
+- 通过 `MutationObserver`（监听 `#mj-onboard` 的 `class` 属性）与 `transitionend` 在引导卡片显示 / 隐藏后重算并上报 `state`。
+- 命中面板、`?` 按钮或可见引导卡片时，宿主进入 Panel 模式并经 CDP 转发鼠标事件；其余桌面层区域仍按原拖拽阈值 / 单击忽略逻辑处理。
+
+### 4. 页面行为（`app/`）
+
+- 启动加载：`#loader` 全屏加载排版（「秘境星仪 / 正在唤醒神圣几何法阵...」）；宿主预热 WebView2 并等待就绪，页面完成后收起加载层。
+- 运行时特效（`fx.js`，覆盖画布 `#mj-fx-canvas`，`pointer-events: none`）：鼠标拖尾（`maxAge` 0.34 s 渐隐）、微准星、点击涟漪 / 星火 / 晶屑、控制台按钮高亮与 `?` 按钮提示；四套主题色。30 fps 节流（`RUNTIME_FRAME_MS = 31`），画布 DPR 上限 `FX_DPR_MAX = 1.5`；光标空闲约 3.6 s（`lastMoveAt > 3600`）后准星与拖尾渐隐，所有效果收敛后停止 `requestAnimationFrame` 休眠，有新输入再唤醒。浏览器预览时直接监听 `pointermove` / `pointerdown`。
+- 首次引导卡片 `#mj-onboard`：三步（旋转 / 缩放、控制台、托盘与退出）；启动后延迟 1.1 s 显示；支持「上一步 / 下一步 / 跳过」「开始探索」、点击遮罩与 `Esc` 关闭；已读记录在 `localStorage` 键 `mj_onboard_done_v2`；控制台 `?` 按钮 `#btn-guide` 点击后从第 1 步重播。
+- 碎屏退出动画：`T_TOTAL = 1.66 s`（碎片坠落淡出结束）；仅 `isHostExit` 时在结束回调中向宿主发送 `exitShatterDone`。
+- 浏览器预览：仅在独立浏览器（无 `window.__XG_ENV__`）下启用直接鼠标监听与 `Ctrl+Shift+E` 碎屏预览快捷键；在宿主 WebView2 中由宿主消息驱动。
+
+### 5. 安装引导程序自定义向导（`installer/Setup/Program.cs`）
+
+- 窗口：`ClientSize = 760×476`，自绘黑金星轨风格，3 步步骤条：「1 环境准备」（系统环境检查）→「2 安装选项」→「3 部署完成」（进度与上手指引）。
+- 安装选项（默认均开启）：
+  - 「安装完成后立即启动 秘境星仪」（`optLaunch = true`）；需重启（3010 / 1641）或安装失败时不自动启动。
+  - 「快速静默安装（使用当前引导界面进度条）」（`optQuickSilent = true`）：以 `msiexec /i <内嵌 MSI> /qn /norestart` 安装，由引导程序自绘进度条展示（等待 msiexec 期间缓慢逼近 90%，进程退出后跳到 94%，完成页 100%）；未勾选时改用 `/passive /norestart`（仅显示 msiexec 官方进度条，不弹交互向导，避免双界面）。
+- 安装进行中拦截用户关闭（标题栏 / Alt+F4 / 任务栏关闭，`CloseReason.UserClosing`），避免进程退出强杀安装子进程导致 msiexec 与临时目录残留。
+- 退出码：0 成功；3010 / 1641 表示成功但需要重启（提示重启，不自动启动应用，退出码保留）；1602 仅非静默 `/passive` 时视为用户取消；其他非 0 为失败并展示真实 msiexec 返回码（无返回码时为 1）。
+- CLI 模式保持兼容：`/quiet`（或 `/qn`、`/s`）、`/passive`、`/norestart`、`--extract <目录>`、`--sha256`、`--help`；透传 msiexec 退出码（0 / 3010 / 1641 / 1602 等），未知参数报错。
+- 清单：`setup.manifest` 为 `asInvoker` 且不声明 `dpiAware`。
+- 兼容性说明：桌面 / 开始菜单快捷方式仍由 MSI 自动创建（向导中仅作说明展示），不提供独立勾选项。
+
+### 6. 构建与核验（v2.1.0 实测）
+
+1. `scripts/build-native.ps1` → 输出 `BUILD_OK`（`dist\秘境星仪\` 30 个文件、2,424,507 字节，宿主 exe 392,704 字节）。
+2. `scripts/build-msi.ps1` → `release\秘境星仪-2.1.0-x64.msi`（1,503,232 字节）。
+3. `scripts/build-setup.ps1` → `release\秘境星仪-2.1.0-x64-安装.exe`（1,680,384 字节）。
+4. `node scripts/verify-setup.js` → 27 项检查全部通过，输出 `SETUP_VERIFY_OK`。
+5. `node scripts/smoke.js` → 19 项必需检查通过（含 `fxApiOk`、`fxCanvasOk`、`fxCanvasCountOk`），输出 `SMOKE_OK`。
+6. `node scripts/perf.js` → 约 60 s，输出 `PERF_OK`，结果写入 `release/perf-native.txt`。
+7. 静默安装 / 卸载实测：`秘境星仪-2.1.0-x64-安装.exe /quiet /norestart` 退出码 0；`msiexec /x {C7D7BAF1-29F3-469A-975C-A8D99646A5F8} /qn` 退出码 0。
+8. 未自动化覆盖：自定义向导 UI 的点击流程仅做过启动冒烟，未做自动点击回归；静默安装与卸载路径已实测。
+
+### 7. 性能实测（2.1.0，同机对比旧版 Electron）
+
+环境：1920×1200 @ DPR 1.25，20 逻辑核，Windows 11 build 26300，WebView2 159.0.0.0，Node v26.12.1，2026-12-28。
+
+| 指标 | v2.1.0 原生 | 旧版 Electron（`release\win-unpacked`） |
+| --- | --- | --- |
+| 冷启动 spawn→目标 | 平均 865.3 ms（708–1122，n=3） | 788.0 ms |
+| 冷启动就绪（ready） | 平均 1639.7 ms（1293–2174，n=3） | 2871.0 ms |
+| spawn→下一帧 | 平均 1651.7 ms（1302–2194） | — |
+| 空闲宿主 WorkingSet / Private | 47.3 MiB / 27.8 MiB | 149.3 MiB / 115.0 MiB |
+| 空闲子进程 WS / Private | 1066.2 MiB / 848.8 MiB（6 个） | 965.2 MiB / 845.8 MiB（3 个） |
+| 空闲进程树 WS / Private | 1113.5 MiB / 876.6 MiB（7 进程） | 1114.4 MiB / 960.8 MiB（4 进程） |
+| 10 s 窗口末快照（参考） | 进程树 WS 1082.5 MiB | 进程树 WS 1091.8 MiB / Private 935.0 MiB |
+| 空闲 CPU（约 10 s 窗口，单核口径） | 46.73%（宿主 0.45% + 子进程 46.28%；10.431 s 窗口，4.875 s CPU） | 172.37%（宿主 3.97% + 子进程 168.40%；10.624 s 窗口，18.313 s CPU） |
+| 渲染帧率 | 54.89 fps（165 帧 / 3005.8 ms，rAF 497 次） | 58.16 fps（rAF 回调口径，175 帧 / 3009.1 ms） |
+
+注：`渲染帧率` 为 `window.__mjRendered` 统计的实际渲染帧，rAF 回调次数与之一并记录；旧版 Electron 为未节流 rAF 回调口径。v2.1.0 空闲 CPU 由 v2.0.0 历史基线（空闲单核约 57.6%）进一步降至约 46.7%。内存、CPU、冷启动与帧率均随整机负载波动，以上为 2026-12-28 当次 `release/perf-native.txt` 实测值。
 
 ## 协作与提交
 
