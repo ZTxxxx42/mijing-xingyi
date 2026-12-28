@@ -4,18 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>星轨 · 秘境星仪 3D动态壁纸</title>
-    <!-- Tailwind CSS 用于极简毛玻璃控制台 -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS 用于极简毛玻璃控制台（本地副本，离线可用） -->
+    <script src="./vendor/tailwindcss.js"></script>
+    <link href="./vendor/fonts/inter.css" rel="stylesheet">
 
-    <!-- Three.js 0.169.0 ES Modules Importmap (via esm.sh) -->
+    <!-- Three.js 0.169.0 ES Modules Importmap（本地副本，离线可用） -->
     <script type="importmap">
     {
         "imports": {
-            "three": "https://esm.sh/three@0.169.0",
-            "three/addons/": "https://esm.sh/three@0.169.0/examples/jsm/"
+            "three": "./vendor/three/three.module.js",
+            "three/addons/": "./vendor/three/addons/"
         }
     }
     </script>

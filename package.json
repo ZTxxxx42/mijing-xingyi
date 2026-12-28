@@ -1,0 +1,62 @@
+{
+  "name": "xinggui-wallpaper",
+  "version": "1.0.0",
+  "description": "星轨 · 秘境星仪 — 基于 Three.js 的桌面 3D 动态壁纸应用（Electron 桌面版）",
+  "main": "electron/main.js",
+  "private": true,
+  "author": "星轨",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "icon": "python scripts/gen-icon.py",
+    "dist:msi": "electron-builder --win msi --x64",
+    "pack": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.xinggui.wallpaper",
+    "productName": "星轨秘境星仪",
+    "copyright": "Copyright © 2026 星轨",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "app/**/*",
+      "package.json",
+      "!**/*.map",
+      "!**/*.md",
+      "!**/.DS_Store",
+      "!**/Thumbs.db"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "msi",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "electron/icon.ico",
+      "artifactName": "${productName}-${version}-x64.${ext}"
+    },
+    "msi": {
+      "oneClick": false,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "星轨 · 秘境星仪",
+      "upgradeCode": "3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70",
+      "additionalLightArgs": [
+        "-cultures:zh-cn"
+      ]
+    }
+  }
+}
