@@ -6,11 +6,19 @@
 
 ## 安装包
 
-- 路径：`release/秘境星仪-1.3.0-x64.msi`（129,190,262 字节，约 123 MB）
-- SHA256：`812e6b2d291c71ca56437990e8a2955bd19d5346e2652043379c04227dd3419f`
+- 路径：`release/秘境星仪-1.3.1-x64.msi`（112,058,368 字节，约 107 MB）
+- SHA256：`08B2233B704E151E5F09577F6ADE294D30BF639F24221FE20BBB0A977939E632`
 - 效果截图：`docs/screenshots/console-preview.png`（控制台浮现）、`drag-before.png` / `drag-after.png`（拖拽旋转前后）、`wheel-in.png` / `wheel-out.png`（滚轮缩放）
 
 ![控制台浮现](docs/screenshots/console-preview.png)
+
+### v1.3.1 更新
+
+- **全新黑金图标**：以壁纸的黑金风格重绘应用图标——暗金底上的浑天仪金环、刻度环与中央星核，替换原蓝色星球图标；安装包、exe、快捷方式与托盘均使用新图标（生成脚本 `scripts/gen-icon.py`）。
+- **安装包瘦身约 13%**（129.2 MB → 112.1 MB）：
+  - 仅保留 `zh-CN` / `en-US` 两个 Electron 语言包（`electronLanguages` + `afterPack` 钩子），裁剪其余 50 余个语言包；
+  - 移除仅 WebGPU/D3D12 使用的 `dxcompiler.dll`（约 25 MB 未压缩，应用基于 WebGL，已冒烟测试通过）；
+  - MSI 启用 WiX `-dcl:high`（LZX 高压缩）；许可证文件按合规要求保留。
 
 分享给好友时直接发送该 MSI 即可：
 
@@ -51,7 +59,8 @@ electron/
   icon.ico            应用图标
 build/icon.png        图标母版
 scripts/
-  gen-icon.py         程序化生成图标（Python + Pillow）
+  gen-icon.py         程序化生成黑金浑天仪图标（Python + Pillow → build/icon.png、electron/icon.ico）
+  afterPack.js        打包后裁剪：仅保留 zh-CN/en-US 语言包，移除未使用的 dxcompiler.dll
   smoke.js            CDP 冒烟测试（启动应用并检查 app:// 加载、无错误、canvas/WebGL、截图）
 package.json          electron-builder 配置（msi x64、简体中文向导、koffi 解包）
 release/              构建输出（已 git 忽略）
@@ -111,3 +120,4 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR = "https://npmmirror.com/mirrors/electron-
 - Tailwind 使用 Play CDN 脚本本地副本，运行时会在控制台打印一条「不应用于生产环境」的提示，不影响功能。
 - Inter 字体仅含拉丁子集，中文按原逻辑回退到系统字体（Microsoft YaHei 等）。
 - 原始 Gemini 导出文件保留在仓库 `docs/original-gemini-export.html`。
+- 打包裁剪详见 `scripts/afterPack.js`：若后续引入 WebGPU 功能，需移除此处的 `dxcompiler.dll` 删除逻辑；如需其他语言界面，在 `package.json` 的 `electronLanguages` 中追加对应语言。
