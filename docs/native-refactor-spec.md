@@ -1,8 +1,12 @@
 # 秘境星仪 v2.0.0 原生重构规格（Electron → C# + WebView2）
 
-> **状态：已完成（v2.0.0）**——原生宿主、构建/打包脚本与 MSI 安装包均已落地，`release/秘境星仪-2.0.0-x64.msi` 已产出。
+> **状态：已完成（v2.0.0）**——原生宿主、构建/打包脚本、MSI 安装包与 EXE 安装引导程序均已落地，`release/秘境星仪-2.0.0-x64.msi` 与 `release/秘境星仪-2.0.0-x64-安装.exe` 已产出。
+>
+> 最终交付物：`release/秘境星仪-2.0.0-x64.msi`（1,490,944 字节）；`release/秘境星仪-2.0.0-x64-安装.exe`（1,644,032 字节，带金色图标的 EXE 安装引导程序，内嵌同一份 MSI，解决 Windows 资源管理器对 `.msi` 固定显示通用图标的问题，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。构建顺序：`scripts/build-native.ps1` → `scripts/build-msi.ps1` → `scripts/build-setup.ps1`，随后可用 `node scripts/verify-setup.js` 核验引导程序（内嵌 MSI 与 release MSI 字节级一致、图标、版本信息、参数边界、无残留）。
 >
 > 本文件是本次重构的协作契约与历史记录，保留并在 README 中引用。文中提到的 `electron/*.js`、`scripts/afterPack.js` 均为重构前的旧版文件，已随 v2.0.0 移除，仅作对照说明；现行实现见 `native/`、`installer/`、`scripts/build-*.ps1`。
+>
+> 注：下文「目标」一节对常驻内存的预估偏乐观——实测高负载 WebGL 页面下，系统 WebView2 运行时子进程内存与旧版内置 Chromium 接近（宿主自身 WorkingSet 约 47.4 MiB）；完整实测数据见 README「性能实测」小节与 `release\perf-native.txt`。页面渲染循环已按 ≥15.5 ms 间隔节流（约 60 fps 封顶，实测实际渲染约 54 fps），并暴露 `window.__mjRendered` 供性能采样统计实际渲染帧。
 
 ## 目标
 
@@ -40,12 +44,19 @@ dist/秘境星仪/              构建产物（git 忽略）
   app/                     app/ 的完整副本
 scripts/build-native.ps1   编译宿主 + 暂存 dist
 scripts/build-msi.ps1      调用 build-native.ps1 + heat/candle/light 生成 MSI
+scripts/build-setup.ps1    编译 installer/Setup 为 EXE 安装引导程序（内嵌 MSI）
+scripts/verify-setup.js    核验 EXE 安装引导程序（内嵌 MSI 一致性、参数、图标、版本信息、残留）
 installer/Product.wxs      WiX 源
 installer/wix/*.wxl        中英文本地化
+installer/Setup/Program.cs EXE 安装引导程序源码（WinExe，C# 5）
+installer/Setup/setup.manifest  引导程序清单（asInvoker、DPI 感知）
 installer/license.rtf      （可选）许可文本
 release/秘境星仪-2.0.0-x64.msi   最终 MSI（git 忽略）
+release/秘境星仪-2.0.0-x64-安装.exe  EXE 安装引导程序，内嵌同一份 MSI（git 忽略）
 .cache/                    构建缓存（git 忽略）
 ```
+
+构建顺序：`build-native.ps1` → `build-msi.ps1` → `build-setup.ps1`（`build-setup.ps1` 用系统 `csc.exe` 以 `/win32icon:assets\icon.ico` 编译，并把 MSI 以资源 `MijingXingyiSetup.EmbeddedMsi` 内嵌）。
 
 旧 `electron/` 目录与 `scripts/afterPack.js` 已在重构完成后删除（图标已复制到 `assets/icon.ico`）。
 
