@@ -1,28 +1,34 @@
 # 秘境星仪 v2.0.0 原生重构规格（Electron → C# + WebView2）
 
-> **状态：v2.0.0 已完成（历史）、v2.1.0 已交付（历史）、v2.1.1 已交付（历史）；当前已发布版本 v2.2.0（黑曜鎏金整体打磨）已交付并发布**——原生宿主、构建/打包脚本、MSI 安装包与自绘向导 EXE 安装引导程序均已落地。v2.0.0、v2.1.0 与 v2.1.1 的交付物与正文保留为历史；v2.2.0 的变更、构建核验、性能实测与产物清单见文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」。
+> **状态：v2.0.0 已完成（历史）、v2.1.0 已交付（历史）、v2.1.1 已交付（历史）、v2.2.0 已交付（历史）；当前版本 v2.3.0（自动更新与更新提示）已交付、待发布**——原生宿主、构建/打包脚本、MSI 安装包、自绘向导 EXE 安装引导程序与自动更新器均已落地。v2.0.0、v2.1.0、v2.1.1 与 v2.2.0 的交付物与正文保留为历史；v2.3.0 的变更、构建核验、性能实测与产物清单见文末「v2.3.0 更新记录（v2.2.0 之后，自动更新与更新提示）」。
 >
-> **v2.2.0 最终交付物**：`release/秘境星仪-2.2.0-x64.msi`（1,556,480 字节，约 1.48 MB，SHA256 `A48EE8AA1CB3979C5C4F24DE7CF6FC65DFBB802BAD5FE23BC3FCE9066C6E16FC`）；`release/秘境星仪-2.2.0-x64-安装.exe`（1,733,632 字节，约 1.65 MB，SHA256 `0A2C963D636F0B5901E9FCD4C539E9AF43252456D7C9A723F8B11D073B89C1EB`，带金色图标、760×476 自定义安装向导、徽标 `v2.2.0 · x64`，版本信息 2.2.0.0，`OriginalFilename` 为 `秘境星仪-2.2.0-x64-安装.exe`，内嵌同一份 MSI，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。`dist\秘境星仪\` 30 个文件共 2,627,130 字节（约 2.5 MiB），宿主 exe 468,992 字节，另含 3 个 WebView2 SDK DLL 共 947,280 字节。ProductCode `{ADCAC6B4-E731-44C3-A425-EF91435FE3D1}`，UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`（`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`，支持从 1.x / 2.0.0 / 2.1.0 / 2.1.1 直接升级）；卸载 `msiexec /x {ADCAC6B4-E731-44C3-A425-EF91435FE3D1} /qn`。GitHub Release v2.2.0 资产命名：`MijingXingyi-2.2.0-x64-Setup.exe`、`MijingXingyi-2.2.0-x64.msi`、`SHA256SUMS.txt`。v2.2.0 取代 v2.1.1。
+> **v2.3.0 最终交付物**：`release/秘境星仪-2.3.0-x64.msi`（1,576,960 字节，约 1.50 MB，SHA256 `d265c65ad518802424ecd5bb9ca001c06226d0a5446ee0c4bc389cd07a5f3f02`）；`release/秘境星仪-2.3.0-x64-安装.exe`（1,754,112 字节，约 1.67 MB，SHA256 `72a9c416117dc5287fb45c6f4e5660f56ed3b411c3a13ff3b5346734b34b1dae`，带金色图标、760×476 自定义安装向导、徽标 `v2.3.0 · x64`，版本信息 2.3.0.0，`OriginalFilename` 为 `秘境星仪-2.3.0-x64-安装.exe`，内嵌同一份 MSI 且 SHA256 与独立 `.msi` 一致，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。`dist\秘境星仪\` 30 个文件共 2,692,589 字节（约 2.57 MiB），宿主 exe 516,096 字节，另含 3 个 WebView2 SDK DLL 共 947,280 字节不变。ProductCode `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}`，UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`（`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`，支持从 1.x / 2.0.0 / 2.1.0 / 2.1.1 / 2.2.0 直接升级）；卸载 `msiexec /x {998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC} /qn`。GitHub Release v2.3.0 资产命名：`MijingXingyi-2.3.0-x64-Setup.exe`、`MijingXingyi-2.3.0-x64.msi`、`SHA256SUMS.txt`（小写哈希、两空格分隔、Setup 在前 MSI 在后）；暂存目录 `release\stage-2.3.0\`（含 `notes-v2.3.0.md`）。v2.3.0 取代 v2.2.0：v2.2.0 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.2.0 页面。
 >
-> **v2.1.1 历史交付物（已由 2.2.0 取代）**：`release/秘境星仪-2.1.1-x64.msi`（1,511,424 字节，约 1.44 MB / 1.43 MiB，SHA256 `045F2B0E4A47D2CEE66D9130D3EBB8458FEDA725B57CA30FBC608DDD3EB59AEA`）；`release/秘境星仪-2.1.1-x64-安装.exe`（1,688,576 字节，约 1.61 MB / 1.60 MiB，SHA256 `D6EB83ED76819730856350B02D1248B395B6152A4A179B51A5F910A1A4F458F9`），`dist\秘境星仪\` 30 个文件共 2,444,230 字节（约 2.33 MB），宿主 exe 392,704 字节。ProductCode `{02DEF438-CB1E-440C-88C0-B8C96EBDB8EA}`。v2.1.1 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.1.1 页面。
+> **v2.2.0 历史交付物（已由 2.3.0 取代）**：`release/秘境星仪-2.2.0-x64.msi`（1,556,480 字节，约 1.48 MB，SHA256 `A48EE8AA1CB3979C5C4F24DE7CF6FC65DFBB802BAD5FE23BC3FCE9066C6E16FC`）；`release/秘境星仪-2.2.0-x64-安装.exe`（1,733,632 字节，约 1.65 MB，SHA256 `0A2C963D636F0B5901E9FCD4C539E9AF43252456D7C9A723F8B11D073B89C1EB`），`dist\秘境星仪\` 30 个文件共 2,627,130 字节（约 2.5 MiB），宿主 exe 468,992 字节。ProductCode `{ADCAC6B4-E731-44C3-A425-EF91435FE3D1}`。v2.2.0 的变更、构建核验与性能实测见文末「v2.2.0 更新记录（历史，v2.1.1 之后，「黑曜鎏金」整体打磨）」。
+>
+> **v2.1.1 历史交付物（已由 2.3.0 取代）**：`release/秘境星仪-2.1.1-x64.msi`（1,511,424 字节，约 1.44 MB / 1.43 MiB，SHA256 `045F2B0E4A47D2CEE66D9130D3EBB8458FEDA725B57CA30FBC608DDD3EB59AEA`）；`release/秘境星仪-2.1.1-x64-安装.exe`（1,688,576 字节，约 1.61 MB / 1.60 MiB，SHA256 `D6EB83ED76819730856350B02D1248B395B6152A4A179B51A5F910A1A4F458F9`），`dist\秘境星仪\` 30 个文件共 2,444,230 字节（约 2.33 MB），宿主 exe 392,704 字节。ProductCode `{02DEF438-CB1E-440C-88C0-B8C96EBDB8EA}`。v2.1.1 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.1.1 页面。
 >
 > **构建顺序（v2.1.1，历史）**：`scripts/build-native.ps1` → `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（21 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`，性能基准沿用 2.1.0）。
 >
-> **构建顺序（v2.2.0）**：`node scripts/gen-cursors.js`（可选 `--check` 校验；`native/cursors/arrow.cur` / `hand.cur` 已随仓提交）→ `scripts/build-native.ps1`（检查并嵌入两个 `.cur` 资源，`BUILD_OK`）→ `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（37 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`，写入 `release/perf-native.txt`）。2026-12-29 实测：`--check` 输出 `CHECK_OK`，MSI 1,556,480 字节，Setup 1,733,632 字节。
+> **构建顺序（v2.3.0）**：`node scripts/gen-cursors.js --check`（可选 `--check` 校验，输出 `CHECK_OK`；`native/cursors/arrow.cur` / `hand.cur` 已随仓提交）→ `scripts/build-native.ps1`（检查并嵌入两个 `.cur` 资源，`BUILD_OK`）→ `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（42 个检查键、41 项必需，`SMOKE_OK`，注意构建与测试会修改 `dist` 时间戳，先完成打包再跑 smoke）、`node scripts/smoke-update.js`（`UPDATE_SMOKE_OK`，离线 mock 端到端更新测试）与 `node scripts/perf.js`（约 60 s，`PERF_OK`，写入 `release/perf-native.txt`）。2026-12-29 实测：MSI 1,576,960 字节，Setup 1,754,112 字节，`dist\秘境星仪\` 30 个文件 2,692,589 字节。
+>
+> **构建顺序（v2.2.0，历史）**：`node scripts/gen-cursors.js`（可选 `--check` 校验；`native/cursors/arrow.cur` / `hand.cur` 已随仓提交）→ `scripts/build-native.ps1`（检查并嵌入两个 `.cur` 资源，`BUILD_OK`）→ `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（37 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`，写入 `release/perf-native.txt`）。2026-12-29 实测：`--check` 输出 `CHECK_OK`，MSI 1,556,480 字节，Setup 1,733,632 字节。
 >
 > **v2.1.1 新特性索引（历史）**：主题星盘自定义光标（独立浏览器预览 `html.mj-custom-cursor` 自绘星盘光标，基础区域 `cursor: none`，四套主题 data-URI SVG 星盘，交互控件 `var(--mj-cursor-pointer)`、文本输入 `text`、`#loader` 始终 CSS 星盘；空闲 3.6 s 由 `html.mj-cursor-idle` 交还 CSS 静态星盘、唤醒时抬升星环 alpha ≥0.85 再撤回；恢复系统指针覆盖出窗 / 失焦 / 页面隐藏 / 拖拽出窗松手 / 碎屏退出）；宿主模式绝不隐藏系统指针，仅 `cursor.interactive`（桌面层且命中 `panel.HitRects` 交互区）时在 `#mj-fx-canvas` 叠加 30 px 主题星盘并跳过空闲淡出、点击可唤回；`InputForwarder` `cursor` 消息新增 `interactive`，preload 四参数转发 `onCursor(x, y, inside, interactive)`；smoke 必需检查 19→21（`fxCursorThemeOk`、`fxCursorHostNoHideOk`）；版本 2.1.1 与新 ProductCode。
 >
 > **v2.1.0 新特性索引（历史）**：启动加载排版（「秘境星仪 / 正在唤醒神圣几何法阵...」）；`app/fx.css` + `app/fx.js`（鼠标拖尾 / 微准星、点击特效、`#mj-fx-canvas`、空闲休眠）；首次启动引导卡片 `#mj-onboard` 与 `?` 按钮 `#btn-guide` 重播；宿主 → 页面消息 `cursor` / `clickEffect` / `exitShatter` 与页面 → 宿主 `exitShatterDone`，宿主 `Exiting` 谓词与 3000 ms 兜底；preload `hitRects` 纳入引导卡片；安装引导程序自绘向导 UI 与真实退出码（0 / 3010 / 1641 / 1602）；版本 2.1.0 与 ProductCode `{C7D7BAF1-29F3-469A-975C-A8D99646A5F8}`。
 >
-> **v2.2.0 新特性索引（黑曜鎏金整体打磨）**：黑曜鎏金系统光标（`native/CursorManager.cs` + `scripts/gen-cursors.js` + `native/cursors/`，托盘与控制台双入口可开关，退出 / 异常 / `--restore-cursors` 自动恢复）；构图与光影重构（`MJ_LAYOUT` 构图配置、UnrealBloom 参数与构造顺序修正、暗角 `#mj-vignette`、鎏金环色与贴图细节）；氛围动态与 3D 视差（金尘粒子星场 + 中景 / 前景尘、呼吸动画、`mj-pointer` / `__MJ_FX__.pointer`）；低占用与前台全屏自动暂停（800 ms 全屏检测、`fullscreenApp`、`mj-fullscreen-app` / `mj-power-off`、`shouldSuspendRendering()`）；碎屏动画润色（`T_CRACK` / `T_HOLD` / `T_TOTAL`、`exitShatterDone` 单次防重与 2400 ms 看门狗）。详见文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」。
+> **v2.3.0 新特性索引（自动更新与更新提示）**：`native/UpdateManager.cs` 后台单线程更新器（10 状态、GitHub Releases latest 检查、`MijingXingyi-<ver>-x64.msi` 下载 + `SHA256SUMS.txt` 校验、安装守候与重启）；启动 20 s 后首次自动检查、之后每 24 h；发现新版本自动下载并校验，就绪后在页面更新区（`#update-section` / `#update-banner`）、托盘菜单（「检查更新」「自动检查更新」「自动安装更新」与动态更新项）与托盘气泡提示；`autoCheck` 默认开、`autoInstall` 默认关；`--check-update` 一次性 JSON CLI；页面消息 `checkUpdate` / `downloadUpdate` / `installUpdate` / `setUpdateSetting` / `openUpdateNotes` 与宿主 `updateStatus`；preload `window.__MJ_HOST__.update` 与 `mj-update-status` 事件；设置文件 `%LOCALAPPDATA%\MijingXingyi\update-setting.txt` 与更新目录 `%LOCALAPPDATA%\MijingXingyi\updates\`；测试隔离环境变量 `MIJING_TEST_NO_UPDATE` / `MIJING_UPDATE_API` / `MIJING_UPDATE_DIR` / `MIJING_UPDATE_*_DELAY_MS`；`scripts/smoke-update.js` 离线 mock 端到端测试；`HostContext.cs` 补发标记修复（仅导航开始 / 重建 / 重建窗口 / 解锁 / reload 重置）；版本 2.3.0 与新 ProductCode `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}`。详见文末「v2.3.0 更新记录（v2.2.0 之后，自动更新与更新提示）」。
 >
-> **v2.1.0 历史交付物（已由 2.2.0 取代）**：`release/秘境星仪-2.1.0-x64.msi`（1,503,232 字节，约 1.43 MB，SHA256 `FEC8CBFD9132C728BB3900239F2FBDF4874E677F351C3A245E4F942C23040AD2`）；`release/秘境星仪-2.1.0-x64-安装.exe`（1,680,384 字节，约 1.60 MB，SHA256 `9213D74A3A02AC00968A1511D598A20E855F633137666F3E1F09B0C9793322D8`），`dist\秘境星仪\` 30 个文件共 2,424,507 字节（2.31 MB）。v2.1.0 安装包不再随仓库 `release/` 提供，GitHub Releases 的 v2.1.0 tag 仍保留其资产。
+> **v2.2.0 新特性索引（历史，黑曜鎏金整体打磨）**：黑曜鎏金系统光标（`native/CursorManager.cs` + `scripts/gen-cursors.js` + `native/cursors/`，托盘与控制台双入口可开关，退出 / 异常 / `--restore-cursors` 自动恢复）；构图与光影重构（`MJ_LAYOUT` 构图配置、UnrealBloom 参数与构造顺序修正、暗角 `#mj-vignette`、鎏金环色与贴图细节）；氛围动态与 3D 视差（金尘粒子星场 + 中景 / 前景尘、呼吸动画、`mj-pointer` / `__MJ_FX__.pointer`）；低占用与前台全屏自动暂停（800 ms 全屏检测、`fullscreenApp`、`mj-fullscreen-app` / `mj-power-off`、`shouldSuspendRendering()`）；碎屏动画润色（`T_CRACK` / `T_HOLD` / `T_TOTAL`、`exitShatterDone` 单次防重与 2400 ms 看门狗）。详见文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」。
 >
-> **v2.0.0 历史交付物（v2.0.0 历史）**：`release/秘境星仪-2.0.0-x64.msi`（1,490,944 字节）；`release/秘境星仪-2.0.0-x64-安装.exe`（1,644,032 字节，ProductCode `{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}`），已由 2.2.0 取代。
+> **v2.1.0 历史交付物（已由 2.3.0 取代）**：`release/秘境星仪-2.1.0-x64.msi`（1,503,232 字节，约 1.43 MB，SHA256 `FEC8CBFD9132C728BB3900239F2FBDF4874E677F351C3A245E4F942C23040AD2`）；`release/秘境星仪-2.1.0-x64-安装.exe`（1,680,384 字节，约 1.60 MB，SHA256 `9213D74A3A02AC00968A1511D598A20E855F633137666F3E1F09B0C9793322D8`），`dist\秘境星仪\` 30 个文件共 2,424,507 字节（2.31 MB）。v2.1.0 安装包不再随仓库 `release/` 提供，GitHub Releases 的 v2.1.0 tag 仍保留其资产。
+>
+> **v2.0.0 历史交付物（v2.0.0 历史）**：`release/秘境星仪-2.0.0-x64.msi`（1,490,944 字节）；`release/秘境星仪-2.0.0-x64-安装.exe`（1,644,032 字节，ProductCode `{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}`），已由 2.3.0 取代。
 >
 > 本文件是本次重构的协作契约与历史记录，保留并在 README 中引用。文中提到的 `electron/*.js`、`scripts/afterPack.js` 均为重构前的旧版文件，已随 v2.0.0 移除，仅作对照说明；现行实现见 `native/`、`installer/`、`scripts/build-*.ps1`。
 >
-> 注：下文「目标」一节对常驻内存的预估偏乐观——实测高负载 WebGL 页面下，系统 WebView2 运行时子进程内存与旧版内置 Chromium 接近（宿主自身 WorkingSet 约 47.3 MiB）；完整实测数据见 README「性能实测」小节与 `release\perf-native.txt`。页面渲染循环已按 ≥15.5 ms 间隔节流（约 60 fps 封顶，实测实际渲染约 54.9 fps），并暴露 `window.__mjRendered` 供性能采样统计实际渲染帧。
+> 注：下文「目标」一节对常驻内存的预估偏乐观——实测高负载 WebGL 页面下，系统 WebView2 运行时子进程内存与旧版内置 Chromium 接近（v2.3.0 实测宿主自身约 48.8 MiB，含 WebView2 子进程的 7 进程树约 1,108.2 MiB，旧 Electron 1.3.1 为 4 进程约 1,198.0 MiB）；完整实测数据见 README「性能实测」小节与 `release\perf-native.txt`。页面渲染循环已按 ≥15.5 ms 间隔节流（约 60 fps 封顶，v2.3.0 实测实际渲染约 55.26 fps），并暴露 `window.__mjRendered` 供性能采样统计实际渲染帧。
 
 ## 目标
 
@@ -31,7 +37,7 @@
 - 安装包体积：112 MB → 约 1.5–2.5 MB。
 - 常驻内存：Electron 数百 MB → WebView2 共享运行时约 100–150 MB，宿主 exe < 20 MB。
 - 功能与体验完全一致：全屏桌面壁纸层挂载（图标之下）、右下角交互控制台自动淡隐/悬停浮现、鼠标拖拽旋转、滚轮缩放、托盘（开机自启 / 重新加载 / 退出）、单实例。
-- 版本号：**2.0.0**（v2.0.0 历史；当前版本为 2.2.0，见文末「v2.2.0 更新记录」）；MSI 沿用 UpgradeCode `3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70`，实现从 Electron 1.x 的 MajorUpgrade 自动升级卸载。
+- 版本号：**2.0.0**（v2.0.0 历史；当前版本为 2.3.0，见文末「v2.3.0 更新记录」）；MSI 沿用 UpgradeCode `3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70`，实现从 Electron 1.x 的 MajorUpgrade 自动升级卸载。
 
 ## 工具链（本机已验证）
 
@@ -52,8 +58,12 @@
 assets/icon.ico            应用图标（黑金浑天仪，已有）
 app/                       原 Gemini Canvas 产物（不改动）
 native/                    C# 宿主源码（*.cs）、app.manifest、web/preload.js
-dist/秘境星仪/              构建产物（git 忽略）
-  秘境星仪.exe
+  UpdateManager.cs         自动更新器（v2.3.0 新增：检查 / 下载 / 校验 / 安装守候）
+  CursorManager.cs         系统光标管理（v2.2.0 新增）
+  cursors/*.cur            黑曜鎏金光标资源（v2.2.0 新增，随仓提交）
+  web/preload.js           宿主 ↔ 页面桥接（含 window.__MJ_HOST__.update）
+dist/秘境星仪/              构建产物（git 忽略；v2.3.0 为 30 个文件 2,692,589 字节）
+  秘境星仪.exe             v2.3.0 为 516,096 字节
   Microsoft.Web.WebView2.Core.dll
   Microsoft.Web.WebView2.WinForms.dll
   WebView2Loader.dll
@@ -61,18 +71,23 @@ dist/秘境星仪/              构建产物（git 忽略）
 scripts/build-native.ps1   编译宿主 + 暂存 dist
 scripts/build-msi.ps1      调用 build-native.ps1 + heat/candle/light 生成 MSI
 scripts/build-setup.ps1    编译 installer/Setup 为 EXE 安装引导程序（内嵌 MSI）
+scripts/gen-cursors.js     生成 / 校验 native/cursors/*.cur（v2.2.0 新增）
 scripts/verify-setup.js    核验 EXE 安装引导程序（内嵌 MSI 一致性、参数、图标、版本信息、残留）
+scripts/smoke.js           CDP 冒烟测试（v2.3.0 为 42 个检查键、41 项必需，含 4 项更新检查）
+scripts/smoke-update.js    自动更新离线 mock 端到端测试（v2.3.0 新增；不联网）
+scripts/perf.js            性能采样（冷启动 / 内存 / CPU / 渲染帧率 / 产物大小）
 installer/Product.wxs      WiX 源
 installer/wix/*.wxl        中英文本地化
 installer/Setup/Program.cs EXE 安装引导程序源码（WinExe，C# 5）
 installer/Setup/setup.manifest  引导程序清单（asInvoker、DPI 感知）
 installer/license.rtf      （可选）许可文本
-release/秘境星仪-2.0.0-x64.msi   最终 MSI（v2.0.0 历史，git 忽略）
-release/秘境星仪-2.0.0-x64-安装.exe  EXE 安装引导程序，内嵌同一份 MSI（v2.0.0 历史，git 忽略）
+release/秘境星仪-2.3.0-x64.msi   当前 MSI（git 忽略）
+release/秘境星仪-2.3.0-x64-安装.exe  当前 EXE 安装引导程序，内嵌同一份 MSI（git 忽略）
+release/stage-2.3.0/       Release 资产暂存目录（git 忽略）：MijingXingyi-2.3.0-x64-Setup.exe、MijingXingyi-2.3.0-x64.msi、SHA256SUMS.txt、notes-v2.3.0.md
 .cache/                    构建缓存（git 忽略）
 ```
 
-构建顺序：`build-native.ps1` → `build-msi.ps1` → `build-setup.ps1`（`build-setup.ps1` 用系统 `csc.exe` 以 `/win32icon:assets\icon.ico` 编译，并把 MSI 以资源 `MijingXingyiSetup.EmbeddedMsi` 内嵌）。
+构建顺序：`gen-cursors.js --check` → `build-native.ps1` → `build-msi.ps1` → `build-setup.ps1`（`build-setup.ps1` 用系统 `csc.exe` 以 `/win32icon:assets\icon.ico` 编译，并把 MSI 以资源 `MijingXingyiSetup.EmbeddedMsi` 内嵌）→ `verify-setup.js` → `smoke.js` → `smoke-update.js`（可选 `perf.js`）。`build-msi.ps1` 内部会调用 `build-native.ps1`；`smoke.js` 与 `smoke-update.js` 均通过 CDP 驱动 `dist` 产物，不要并发执行。
 
 旧 `electron/` 目录与 `scripts/afterPack.js` 已在重构完成后删除（图标已复制到 `assets/icon.ico`）。
 
@@ -158,9 +173,10 @@ release/秘境星仪-2.0.0-x64-安装.exe  EXE 安装引导程序，内嵌同一
 ### 6. 托盘与自启
 
 - `NotifyIcon`（图标用内嵌 `assets/icon.ico`，Tooltip「秘境星仪」），菜单：`开机自启`（勾选状态实时读取注册表）、`重新加载`（重载页面 / 重建 WebView）、`退出`（清理托盘、销毁 WebView、退出进程）。
+  - v2.2.0 起另有「黑曜鎏金系统光标」开关项；v2.3.0 起另有更新相关项：动态更新项（按状态显示「发现新版本 vX，点击安装更新」「更新 vX 失败，点击重试」等）、「检查更新」、「自动检查更新」与「自动安装更新」。
 - 开机自启：`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，值名「秘境星仪」，值 `"<exe完整路径>"`。行为对齐旧 `electron/main.js`（首次运行是否默认写入自启、托盘勾选读写规则以旧版为准）。
 - 第二个实例触发时弹出托盘气泡「秘境星仪已在运行」。
-- 日志：`%LOCALAPPDATA%\MijingXingyi\host.log`（>256KB 时截断重写），记录启动、WebView2 版本、挂载拓扑、重建原因、输入/CDP 异常、退出。
+- 日志：`%LOCALAPPDATA%\MijingXingyi\host.log`（v2.3.0 起超过 512 KB 时截断重写，`native/Log.cs` `MAX_LOG_BYTES = 512 * 1024`），记录启动、WebView2 版本、挂载拓扑、重建原因、输入/CDP 异常、退出，以及 v2.3.0 的 `[update]` 日志标签（初始化、调度、检查结果、下载/校验、安装守候）。
 
 ### 7. 构建脚本
 
@@ -202,9 +218,9 @@ release/秘境星仪-2.0.0-x64-安装.exe  EXE 安装引导程序，内嵌同一
 
 ## v2.1.0 更新记录（历史，v2.0.0 之后）
 
-> 本节为 **v2.1.0 历史更新记录**，保留原文不变；v2.1.0 的 MSI 与 Setup 已由 2.1.1 的对应文件取代（随后又被 2.2.0 取代），当前版本信息、ProductCode 与产物以文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」为准。
+> 本节为 **v2.1.0 历史更新记录**，保留原文不变；v2.1.0 的 MSI 与 Setup 已由 2.1.1 的对应文件取代（随后又被 2.2.0、2.3.0 取代），当前版本信息、ProductCode 与产物以文末「v2.3.0 更新记录（v2.2.0 之后，自动更新与更新提示）」为准。
 >
-> 本节记录 v2.1.0 相对上文 v2.0.0 规格的新增与变更。上文正文保留为 v2.0.0 历史；凡与本节冲突之处（产物名、ProductCode、安装引导界面、退出流程等），以本节及文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」为准。
+> 本节记录 v2.1.0 相对上文 v2.0.0 规格的新增与变更。上文正文保留为 v2.0.0 历史；凡与本节冲突之处（产物名、ProductCode、安装引导界面、退出流程等），以本节及文末「v2.3.0 更新记录（v2.2.0 之后，自动更新与更新提示）」为准。
 
 ### 1. 版本与产物
 
@@ -312,9 +328,9 @@ preload 的 `hitRects` 变更：
 
 ## v2.1.1 更新记录（v2.1.0 之后，历史）
 
-> 本节为 **v2.1.1 历史更新记录**，保留原文不变；v2.1.1 的 MSI 与 Setup 已由 2.2.0 的对应文件取代，v2.1.1 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.1.1 页面。当前版本信息、ProductCode、产物与性能数据以文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」为准。
+> 本节为 **v2.1.1 历史更新记录**，保留原文不变；v2.1.1 的 MSI 与 Setup 已由 2.2.0 的对应文件取代（随后又被 2.3.0 取代），v2.1.1 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.1.1 页面。当前版本信息、ProductCode、产物与性能数据以文末「v2.3.0 更新记录（v2.2.0 之后，自动更新与更新提示）」为准。
 >
-> 本节记录 v2.1.1 相对 v2.1.0 的新增与变更。上文 v2.0.0 规格与「v2.1.0 更新记录（历史）」保留为历史；凡与上文冲突之处（ProductCode、产物名与哈希、cursor 协议、冒烟检查项），以本节及文末「v2.2.0 更新记录」为准。
+> 本节记录 v2.1.1 相对 v2.1.0 的新增与变更。上文 v2.0.0 规格与「v2.1.0 更新记录（历史）」保留为历史；凡与上文冲突之处（ProductCode、产物名与哈希、cursor 协议、冒烟检查项），以本节及文末「v2.3.0 更新记录」为准。
 
 ### 1. 版本号（统一为 2.1.1）
 
@@ -365,11 +381,11 @@ GitHub Release v2.1.1 资产命名：`MijingXingyi-2.1.1-x64-Setup.exe`、`Mijin
 
 > **取代关系**：v2.1.1 的 MSI 与 Setup 取代 v2.1.0 的对应文件，v2.1.0 安装包不再随仓库 `release/` 提供；其 Release 资产仍保留在 GitHub Releases 的 v2.1.0 tag 下。v2.1.0 的 ProductCode、产物大小与哈希仅作为历史记录保留在上文「v2.1.0 更新记录（历史）」中。
 >
-> **已由 v2.2.0 取代**：v2.1.1 安装包不再随仓库 `release\` 提供；其 Release 资产仍保留在 GitHub Releases 的 v2.1.1 页面（该页面已注明可从 1.x / 2.0.0 / 2.1.0 升级）。v2.2.0 的 ProductCode、产物大小与哈希见文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」。
+> **已由 v2.2.0 取代（随后又被 v2.3.0 取代）**：v2.1.1 安装包不再随仓库 `release\` 提供；其 Release 资产仍保留在 GitHub Releases 的 v2.1.1 页面（该页面已注明可从 1.x / 2.0.0 / 2.1.0 升级）。v2.2.0 的 ProductCode、产物大小与哈希见下文「v2.2.0 更新记录（历史）」，当前版本的 ProductCode、产物大小与哈希见文末「v2.3.0 更新记录（v2.2.0 之后，自动更新与更新提示）」。
 
-## v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）
+## v2.2.0 更新记录（历史，v2.1.1 之后，「黑曜鎏金」整体打磨；已由 v2.3.0 取代）
 
-> 本节记录 v2.2.0 相对 v2.1.1 的新增与变更，即「黑曜鎏金」整体打磨的正式发布版本。**v2.2.0 已发布**：版本号统一升至 2.2.0 / 2.2.0.0，已重建 MSI 与 Setup 并发布 GitHub Release；下方数据为 2026-12-29 对发布产物的实测。上文 v2.0.0 规格、「v2.1.0 更新记录（历史）」与「v2.1.1 更新记录（历史）」保留为历史；凡与上文冲突之处（系统光标行为、宿主 ↔ 页面协议、页面构图与控件、冒烟测试隔离等），以本节为准。
+> 本节为 v2.2.0 历史更新记录，已由 v2.3.0 取代；以下记录 v2.2.0 相对 v2.1.1 的新增与变更，即「黑曜鎏金」整体打磨的发布版本。**v2.2.0 已发布**：版本号统一升至 2.2.0 / 2.2.0.0，已重建 MSI 与 Setup 并发布 GitHub Release；下方数据为 2026-12-29 对发布产物的实测。上文 v2.0.0 规格、「v2.1.0 更新记录（历史）」与「v2.1.1 更新记录（历史）」保留为历史；凡与上文冲突之处，以本节及文末 v2.3.0 更新记录为准（两者冲突之处以 v2.3.0 为准）。
 
 ### 1. 状态与范围
 
@@ -499,8 +515,195 @@ preload 共享状态与事件：
 
 ### 11. 文档同步
 
-- `README.md`：顶部状态与下载表（哈希、ProductCode、升级与 FAQ、路径 2.1.1 → 2.2.0）、功能特性、架构说明与架构对比表、性能实测（2.2.0，黑曜鎏金）、原生宿主模块、页面场景与构图、前端资源优化、安装器、从源码构建、目录结构、常见问题、版本历史（`2.2.0（当前已发布版本，黑曜鎏金整体打磨）`；2.1.1 标为历史版本）与相关文档已同步到 v2.2.0 发布状态。
+- `README.md`：顶部状态与下载表（哈希、ProductCode、升级与 FAQ、路径 2.1.1 → 2.2.0）、功能特性、架构说明与架构对比表、性能实测（2.2.0，黑曜鎏金）、原生宿主模块、页面场景与构图、前端资源优化、安装器、从源码构建、目录结构、常见问题、版本历史（`2.2.0（v2.2.0 发布时标注为已发布版本，黑曜鎏金整体打磨）`；2.1.1 标为历史版本）与相关文档已同步到 v2.2.0 发布状态。
 - `native/cursors/README.md`：更新「与宿主 / 页面的关系」中宿主文件指向（`CursorManager.cs`、嵌入资源、`--restore-cursors`、测试隔离）与 `THEME_PALETTES` 字段名。
+
+## v2.3.0 更新记录（v2.2.0 之后，自动更新与更新提示）
+
+> 本节记录 v2.3.0 相对 v2.2.0 的新增与变更，即「自动更新与更新提示」的发布版本，为当前最新版本的权威说明。**v2.3.0 已完成构建与核验（待发布）**：版本号统一升至 2.3.0 / 2.3.0.0，已重建 MSI 与 Setup；下方数据为 2026-12-29 对构建产物的实测。上文 v2.0.0 规格、「v2.1.0 更新记录（历史）」「v2.1.1 更新记录（历史）」与「v2.2.0 更新记录（历史）」保留为历史；凡与上文冲突之处，以本节为准。
+
+### 1. 状态与范围
+
+- **当前版本 2.3.0**：`package.json` `version`、`native/Program.cs` `APP_VERSION`、`native/app.manifest`、`installer/Setup\{Program.cs,setup.manifest}`、`installer/Product.wxs`、`scripts/build-msi.ps1` / `scripts/build-setup.ps1` 均已统一升至 2.3.0 / 2.3.0.0（详见第 2 节）；`release\秘境星仪-2.3.0-x64.msi`（1,576,960 字节）与 `release\秘境星仪-2.3.0-x64-安装.exe`（1,754,112 字节）已重建，待发布 GitHub Release 资产为 `MijingXingyi-2.3.0-x64-Setup.exe`、`MijingXingyi-2.3.0-x64.msi`、`SHA256SUMS.txt`（小写哈希、两空格分隔，Setup 在前 MSI 在后）；暂存目录 `release\stage-2.3.0\` 存放上述三个资产与 `notes-v2.3.0.md`。v2.3.0 取代 v2.2.0；v2.2.0 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.2.0 页面。
+- **发布产物**：`dist\秘境星仪\` 30 个文件、2,692,589 字节（约 2.57 MiB），宿主 exe 516,096 字节，3 个 WebView2 SDK DLL 共 947,280 字节（与 v2.2.0 持平）。
+- **ProductCode / UpgradeCode**：新 ProductCode `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}`；UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`；`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"` 不变，支持从 1.x / 2.0.0 / 2.1.0 / 2.1.1 / 2.2.0 直接升级（各历史 ProductCode 见第 4 节）。卸载：`msiexec /x {998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC} /qn`。
+- 改动范围：原生宿主自动更新器（`UpdateManager.cs` 新增：后台检查 / 下载 / 校验 / 安装委托、状态机与日志）、宿主集成（托盘动态更新项与检查 / 自动检查 / 自动安装项、气泡、安装守候进程、设置与日志清理、补发标记修复）、CLI `--check-update`、preload 更新状态桥、页面更新区与样式、版本号与 ProductCode、`smoke.js` 更新检查与隔离、新增 `smoke-update.js`、`perf.js` 基线同步、文档。
+
+### 2. 版本号统一为 2.3.0
+
+| 文件 | 字段 / 位置 | v2.3.0 值 |
+| --- | --- | --- |
+| `package.json` | `version` | `2.3.0` |
+| `native/Program.cs` | `APP_VERSION` | `"2.3.0"` |
+| `native/app.manifest` | `assemblyIdentity version` | `2.3.0.0` |
+| `installer/Setup/Program.cs` | `AssemblyVersion` / `AssemblyFileVersion` | `2.3.0.0`（`OriginalFilename` 为 `秘境星仪-2.3.0-x64-安装.exe`；向导徽标 `v2.3.0 · x64`；`MsiFileName = "秘境星仪-2.3.0-x64.msi"`、`TempMsiFileName = "MijingXingyi-2.3.0-x64.msi"`；`PrintUsage` 示例文件名同步） |
+| `installer/Setup/setup.manifest` | `assemblyIdentity version` | `2.3.0.0` |
+| `installer/Product.wxs` | `Product Id` / `Version` / `Description` | `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}` / `2.3.0` / `秘境星仪 2.3.0 安装程序`（`UpgradeCode` 不变） |
+| `scripts/build-msi.ps1` | `$productVersion`、SYNOPSIS / DESCRIPTION / 输出路径注释 | `2.3.0`（默认输出 `release\秘境星仪-2.3.0-x64.msi`） |
+| `scripts/build-setup.ps1` | `$productVersion`、`-Msi` / `-OutFile` 默认值、SYNOPSIS / DESCRIPTION / 示例 | `2.3.0`（默认 `秘境星仪-2.3.0-x64-安装.exe`） |
+| `scripts/build-native.ps1` | 头注释 | 2.3.0 |
+
+### 3. 新增与变更文件
+
+| 文件 | 当前大小（字节） | v2.3.0 变更要点 |
+| --- | --- | --- |
+| `native/UpdateManager.cs` | 94,330（2,478 行） | 新增：自动更新管理器（设置持久化、后台单线程工作队列与调度、GitHub Releases 检查、semver 比较、URL 白名单与手动重定向、SHA256SUMS 解析、MSI 下载与校验、安装委托、状态机与 `updateStatus` JSON、CLI `--check-update`、测试隔离） |
+| `native/HostContext.cs` | 78,675（2,019 行） | 集成 `UpdateManager`（`Initialize()`、页面消息路由 `checkUpdate` / `downloadUpdate` / `installUpdate` / `setUpdateSetting` / `openUpdateNotes`）；`PushUpdateStatus` / `NotifyUpdateStateChanged` / `OnUpdateStateChanged`；托盘动态更新项与「检查更新」「自动检查更新」「自动安装更新」；气泡提示；`BeginInstallUpdate` / `StartInstallerHelper` 安装守候进程；会话锁定 / 解锁转发；`updateStatusSent` 补发标记；去除 attach 成功与 `OnNavigationSucceeded` 中两处 `ResetPageStateFlags()`（见第 10 节） |
+| `native/Program.cs` | 11,858（288 行） | `APP_VERSION = "2.3.0"`；`--check-update` 先于 Mutex / UI 处理并调用 `UpdateManager.RunCheckCli(args)`（该入口在提交 216aa8f 落库） |
+| `native/web/preload.js` | 25,632（744 行） | 处理 `updateStatus`：写入 `window.__MJ_HOST__.update` 快照并派发 `mj-update-status` 事件（`publishHostState()` 同步 `update` 字段，初始 `null`） |
+| `app/index.html` | 160,628（3,381 行） | 控制台更新区 DOM、`renderUpdateStatus` 状态渲染、`initUpdateUi` 交互绑定与初始快照补渲染、状态迁移 toast |
+| `app/fx.css` | 24,392 | 更新区（compact / banner / 进度条 `mj-indeterminate` 等）样式 |
+| `scripts/smoke-update.js` | 106,021（2,230 行） | 新增：离线 mock 端到端更新测试（子用例 A / B / C，不联网，见第 11 节） |
+| `scripts/smoke.js` | 96,199 | 注射 `MIJING_TEST_NO_UPDATE=1` 隔离真实联网；检查键 42 个、必需 41 项（新增 `updateIsolationOk`、`updateUiProbeOk`、`updatePanelLayoutOk`、`updateBrowserHiddenOk`，多出的诊断字段为 `canvasExpectation`） |
+| `scripts/perf.js` | 42,808 | 采样注入 `MIJING_TEST_NO_UPDATE=1`；基线注记同步为 v2.3.0「应为 30 文件 2,692,589 字节，exe 516,096 字节」 |
+| `scripts/verify-setup.js` | 19,351 | 未改动功能，随包名按 2.3.0 校验（27 项） |
+| `installer/Product.wxs`、`installer/Setup/Program.cs`、`installer/Setup/setup.manifest`、`native/app.manifest`、`package.json`、`scripts/build-native.ps1`、`scripts/build-msi.ps1`、`scripts/build-setup.ps1` | — | 版本号与新 ProductCode（见第 2 节） |
+
+### 4. ProductCode / UpgradeCode 与静默安装、升级、卸载实测
+
+- **ProductCode 历史值**：2.3.0 `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}`（当前）；2.2.0 `{ADCAC6B4-E731-44C3-A425-EF91435FE3D1}`；2.1.1 `{02DEF438-CB1E-440C-88C0-B8C96EBDB8EA}`；2.1.0 `{C7D7BAF1-29F3-469A-975C-A8D99646A5F8}`；2.0.0 `{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}`。历史值仅用于历史安装包卸载（例如 `msiexec /x {ADCAC6B4-E731-44C3-A425-EF91435FE3D1} /qn`），当前版本请使用 2.3.0 的 ProductCode。
+- **升级机制**：`UpgradeCode` 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`；`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`；`CloseOldAppEarly` 在安装前关闭旧版宿主；per-user 安装到 `%LOCALAPPDATA%\Programs\秘境星仪`。
+- **静默升级实测（2026-12-29）**：先静默安装 2.2.0 Setup（`release\秘境星仪-2.2.0-x64-安装.exe /quiet /qn /norestart`，退出码 0），再静默运行 `release\秘境星仪-2.3.0-x64-安装.exe /quiet /qn /norestart`（退出码 0）。结果：旧 2.2.0 产品注册项 `{ADCAC6B4-E731-44C3-A425-EF91435FE3D1}` 被 MajorUpgrade 清除；新注册项 `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}` 版本为 2.3.0；安装目录 30 个文件，`秘境星仪.exe` 与 `dist` 产物字节一致（SHA256 `86a6424615c2f1475f9389179290f66c6d40594db7b5ae45ee5cfe0f61b1b9b2`）。
+- **静默卸载实测**：`msiexec /x {998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC} /qn /norestart` 退出码 0，安装目录与卸载注册项均无残留；用户数据 `%LOCALAPPDATA%\MijingXingyi\`（`update-setting.txt`、`updates\`、`cursor-setting.txt` 等）保留。
+
+### 5. 自动更新机制（`native/UpdateManager.cs`）
+
+1. **单线程工作队列**：后台线程 `mj-update`（`IsBackground = true`）消费 `Queue<Op>` + `AutoResetEvent wake`，操作类型 `OP_CHECK = 1` / `OP_DOWNLOAD = 2` / `OP_INSTALL = 3`，所有网络与磁盘工作串行执行，UI 线程仅入队（`RequestCheck` / `RequestDownload` / `RequestInstall`）。状态机共 10 种：`disabled`、`idle`、`checking`、`up_to_date`、`available`、`downloading`、`verifying`、`ready`、`error`、`installing`。
+2. **初始化与调度**：`HostContext` 启动时 `new UpdateManager(this)` 并 `Initialize()`：`MIJING_TEST_NO_UPDATE=1` → `disabled`；mock 模式缺 `MIJING_UPDATE_DIR` → `disabled`；否则读取设置、准备更新目录、启动工作线程。`autoCheck` 默认开启（`autoCheck=1`）：启动延迟 `DEFAULT_STARTUP_DELAY_MS = 20000 ms` 后首次自动检查，之后每 `DEFAULT_INTERVAL_MS = 86400000 ms`（24 h）；重试延迟 `DEFAULT_RETRY_DELAY_MS = 2000 ms`；限流（`rate_limited`）时下次自动检查延迟取 `min(RateLimitDelayMs, interval)`，下限 `MIN_TIMER_MS = 200 ms`；`autoCheck=false` 时跳过自动排程。`Initialize()` 中建立更新目录失败会置 `state=error`、`errorCode=io`。
+3. **检查流程（`RunCheckFlow` / `RunAutoCheck` → `PerformCheck` → `ApplyCheckOutcome`）**：请求 `GET https://api.github.com/repos/ZTxxxx42/mijing-xingyi/releases/latest`（`Accept` 按 GitHub API），解析 tag、prerelease / draft 标记、资产列表；仅接受纯三段数字 tag（`SemverRegex`，拒绝预发布 / build 后缀），与 `APP_VERSION` 严格 semver 比较防降级（同版本或更低 → `up_to_date`）；`prerelease`、draft、带后缀 tag 或 404（无 Release）一律视为 `up_to_date`。结果 `available` 时记录 `version` / `tag` / `notesUrl` / `asset` / `expectedSha` / 候选下载信息，写设置、通知宿主（CLI 模式到此返回），非 CLI 模式随即自动开始 `DoDownload` 下载与校验。`up_to_date` 时清空升级信息并清理旧包（`CleanPackageFiles()`）。
+4. **下载与校验（`DoDownload`）**：状态 `downloading` → 校验 MSI URL（`IsAllowedUrl`）→ 下载到 `<asset>.part` → 完成后 `verifying` → `ComputeSha256Hex(partPath)` 与 `SHA256SUMS.txt` 中的 SHA256 比对（大小写不敏感）→ 一致则 `File.Move` 为最终 `.msi`、置 `ready` 并 `AfterReady`。下载尝试最多 2 次：仅 `network` / `timeout` / `http` 在首次失败后按 `retryDelayMs` 重试，其余错误立即失败。SHA 校验不一致时删除 `.part`、`.msi` 与 `SHA256SUMS.txt`，置 `state=error`、`errorCode=sha_mismatch`（中文「安装包校验失败，已取消更新」）。
+5. **错误语义**：后台自动检查失败（`ApplyCheckFailure`，`manual=false`）静默处理：清空 `error` / `errorCode`，按事件前状态回到 `ready` / `up_to_date` / `idle`（已有版本信息时保留）。用户主动检查 / 重试下载 / 安装失败（`manual=true`）置 `state=error`、`errorCode` 与中文文案，页面主按钮显示「重试」。错误码与文案见第 9 节。
+6. **安装委托（`RequestInstall` → `AfterReady` / `RunInstallFlow` → `TriggerInstall` → `HostContext.BeginInstallUpdate`）**：`RequestInstall()` 在 `ready` 时立即入队 `OP_INSTALL`；在 `available` / `downloading` / `verifying` 时置 `installRequested` 并等待就绪后自动安装。`autoInstall` 默认关闭（`autoInstall=0`）；开启时 `ready` 后自动以 `source=auto` 安装；`SetAutoInstall(true)` 时若已处于 `ready` 立即入队。会话锁定期间若满足安装条件则延后到 `OnSessionUnlocked`（`pendingInstallAfterUnlock`）再安装。安装前再次 `ComputeSha256Hex(msi)` 复验 SHA（不一致则删除 MSI 与 `SHA256SUMS.txt` 并 `sha_mismatch`）；`TriggerInstall` 通过回调投递到 UI 线程 `BeginInstallUpdate`：守卫 `isQuitting || exitShatterPending || installStarted`；mock 模式阻止并记 `[update] install blocked (mock mode)`（`OnInstallBlockedMock()`）；MSI 缺失或启动失败调用 `OnInstallLaunchFailed()`（`state=error`、`errorCode=launch_failed`）。正常路径：`MarkInstalling()`（`state=installing`）→ `CursorManager.Restore("update-install")` → 重启 exe 优先 `%LOCALAPPDATA%\Programs\秘境星仪\秘境星仪.exe`（不存在则用当前 exe）→ `StartInstallerHelper` 以系统 `cmd.exe`（`/d /v:on /s /c`，隐藏窗口、不创建控制台）启动守候脚本：`ping -n 5 127.0.0.1 >nul & start "" /wait "<msiexec>" /i "<msi>" /qn /norestart & echo [%date% %time%] version=<ver> msiexec_exit=!ERRORLEVEL! >>"<install.log>" & ping -n 2 127.0.0.1 >nul & start "" "<restartExe>"`；启动成功后调用 `QuitApp()` 优雅退出，由守候进程在 msiexec 完成后重启应用。
+7. **设置与目录**：`%LOCALAPPDATA%\MijingXingyi\update-setting.txt`（`autoCheck=1` / `autoInstall=0` / `lastCheckUtc=...`，UTF-8 无 BOM、LF 换行，写临时文件后 `File.Replace` / 删除重命名原子替换）；更新资产存于 `%LOCALAPPDATA%\MijingXingyi\updates\`（`MijingXingyi-<ver>-x64.msi`、`.part`、`SHA256SUMS.txt`、`install.log`）。`PrepareUpdatesDirOnInit()` 在初始化时创建目录并清理旧 `*.msi`、`*.part`、`SHA256SUMS.txt`；`install.log` 超过 64 KB 时删除重建。
+8. **日志**：`[update]` 标签（如 `init version=`、`startup check scheduled delayMs=`、`check ok state=`、`download start file=`、`download complete`、`verified version=`、`ready version=`、`url rejected host=`、`sha256 mismatch expected=`、`installer launched`、`install requested source=user`、`auto-install requested`、`install blocked (mock mode)`）与 `[tray] update item:` / `[tray] balloon:` 托盘日志；`SyncUpdateTray` 对下载进度变化做了日志去重，仅状态或版本变化时记录。
+
+### 6. 宿主 ↔ 页面协议与托盘 / 气泡
+
+宿主 → 页面（`PostToPage`，唯一更新下行消息）：
+
+- `{"type":"updateStatus","state":"...","currentVersion":"2.3.0","version":"...","tag":"...","notesUrl":"...","asset":"...","progress":0,"downloaded":0,"total":0,"error":"...","errorCode":"...","autoCheck":true,"autoInstall":false,"lastCheckUtc":"..."}`：由 `UpdateManager.StatusJson()` 生成；状态变化（`NotifyHost()`）、托盘 `Opening`（`updateStatusSent` 为假时）、页面首次 `state` 到达（`SendHostStateToPage()` 补发）时下发；成功后置 `updateStatusSent = true`。
+- preload：收到 `updateStatus` 写入 `hostUpdate` 快照、同步 `window.__MJ_HOST__.update` 并派发 `mj-update-status` 事件（`e.detail` 为状态对象）；`window.__MJ_HOST__` 初始 `update: null`。
+
+页面 → 宿主（`window.chrome.webview.postMessage`，页面 `postUpdate`）：
+
+- `{"type":"checkUpdate"}`：`RequestCheck(true)`（手动检查）。
+- `{"type":"downloadUpdate"}`：`RequestDownload()`（仅 `error` / `available` 且已有 `version` 时重新获取 SHA256SUMS 并下载 / 重试）。
+- `{"type":"installUpdate"}`：`RequestInstall()`。
+- `{"type":"setUpdateSetting","key":"autoCheck"|"autoInstall","value":true|false}`：`SetAutoCheck` / `SetAutoInstall`（其他 key 或非 bool value 忽略）。
+- `{"type":"openUpdateNotes"}`：`OpenUpdateNotes()`，宿主取 `CurrentNotesUrl` 经 `IsAllowedUrl(uri, false, false)` 校验后 `Process.Start` 打开（mock 模式跳过并记 `[update] open notes skipped (mock mode)`），页面不接触外部 URL。
+
+托盘菜单（`HostContext.cs` 创建顺序，1276–1340 行）：`开机自启` → `黑曜鎏金系统光标` → 分隔符（`updateSepTop`）→ 动态更新项 `updateActionItem`（初始隐藏）→ `检查更新` → `自动检查更新`（`CheckOnClick=false`）→ `自动安装更新`（`CheckOnClick=false`）→ 分隔符（`updateSepBottom`）→ `重新加载` → 分隔符 → `退出`。`Opening` 时同步 `loginMenuItem.Checked`、`cursorMenuItem.Checked` 并调用 `SyncUpdateTray()`。更新项在 `UpdateManager.Enabled=false` 时整组隐藏；`checking` 时「检查更新」变「正在检查更新…」并禁用、`installing` 时禁用检查与自动设置项；`autoCheckItem.Checked = um.AutoCheck`、`autoInstallItem.Checked = um.AutoInstall`。
+
+- 动态更新项（`SyncUpdateTray()`，文案超 40 字符以 `…` 截断）：`checking` →「正在检查更新…」（禁用）；`available` / `downloading` / `verifying` →「发现新版本 vX（下载中 N%）」（禁用）；`ready` →「发现新版本 vX，点击安装更新」（启用）；`error` 且有版本 →「更新 vX 失败，点击重试」（启用）；`installing` →「正在安装更新…」（禁用）；其余隐藏。点击（`OnUpdateActionMenuClick`）：`ready` → `RequestInstall()`，否则 `RequestCheck(true)`。
+- 气泡（`UpdateBalloons()`，标题 `秘境星仪 · 更新`，`ToolTipIcon.Info`）：`available` 且非 `autoInstall` →「发现新版本 vX，正在下载；完成后可点击「立即更新」。」（6 s）；`ready` 且 `autoInstall` →「正在安装 vX 更新，应用将自动重启。」（4 s）；`ready` 非 `autoInstall` 且未预约安装 →「vX 已下载并校验完成，点击托盘图标或在控制台选择「立即更新」即可安装。」（6 s）；同一版本同一状态只弹一次。
+
+### 7. 页面更新区与渲染（`app/index.html`）
+
+- **DOM**（位于控制台面板，宿主模式下才显示，独立浏览器预览保持 `hidden`）：`#update-section`、`#update-compact`、`#update-compact-text`、`#btn-update-check`（「检查更新」）、`#update-banner`、`#update-title`、`#update-version`、`#update-sub`、`#update-progress-wrap`、`#update-progress-fill`、`#btn-update-primary`（「立即更新」/「重试」/「下载中…」/「正在更新…」）、`#btn-update-notes`（「查看」）。
+- **`renderUpdateStatus(snapshot)`**：无快照 / 空 `state` / `disabled` → 整区隐藏；`idle` / `up_to_date` / `checking`（compact 态，隐藏横幅与进度）→ `checking` 显示「正在检查更新…」并禁用「检查更新」，否则显示「当前版本 vX」（`up_to_date` 追加「 · 已是最新」）；其余进入 banner 态：
+  - `available` / `verifying`：标题「发现新版本 vX」，副标题「发现新版本，准备下载…」/「正在校验安装包…」，主按钮「立即更新」；`progress < 0` 时进度条 `mj-indeterminate`。
+  - `downloading`：标题「发现新版本 vX」，副标题「正在下载更新 N%」（无进度时「正在下载更新…」+ `mj-indeterminate`），主按钮「下载中…」禁用。
+  - `ready`：标题「更新 vX 已就绪」；副标题 `autoInstall=true` 时「已通过完整性校验，即将自动安装并重启」，否则「已通过完整性校验，点击立即安装，应用将自动重启」；进度条 100%，主按钮「立即更新」。
+  - `error`：标题「更新 vX 失败」（无版本时「更新失败」），副标题为 `error` 文案（缺失时「更新失败，请稍后重试」），隐藏进度条，主按钮「重试」。
+  - `installing`：标题「正在安装更新 vX…」，副标题「应用即将自动重启」，主按钮「正在更新…」禁用，隐藏「查看」按钮与进度条。
+  - 「查看」按钮始终可见，`notesUrl` 为空时禁用。
+- **toast**：进入 `ready`（此前非 `ready`）→「更新 vX 已就绪」；进入 `installing` →「正在安装更新，即将重启…」；`up_to_date` 且本次为手动检查 →「已是最新版本」。首次渲染（无 `lastState`）不弹。
+- **`initUpdateUi()`**：非宿主模式直接返回；`#btn-update-check` → `manualCheck=true` + `checkUpdate`；`#btn-update-primary`：`error` 且有版本 → `downloadUpdate`，`error` 无版本或 `idle` / `up_to_date` → `manualCheck=true` + `checkUpdate`，`available` / `verifying` / `downloading` / `ready` → `installUpdate`；`#btn-update-notes` → `openUpdateNotes`；监听 `mj-update-status`，并用 `window.__MJ_HOST__.update` 初始快照补渲染一次（防止宿主早于页面脚本下发）。
+
+### 8. `--check-update` CLI 契约与测试隔离环境变量
+
+- **入口**：`native/Program.cs` 在单实例 Mutex 与 UI 初始化之前判断 `--check-update`，调用 `UpdateManager.RunCheckCli(args)`；不建窗口 / 托盘、不抢 Mutex、不写设置（`cliMode` 下 `SaveSettings()` 直接返回）、不下载资产、不写 `host.log`。
+- **输出**：stdout 单行 JSON，字段顺序固定为 `ok`、`state`、`currentVersion`、`version`、`tag`、`asset`、`notesUrl`、`errorCode`、`error`、`sumsOk`、`sha256`；非 ASCII 字符转义为 `\uXXXX`。成功语义：`state` 为 `disabled`（`MIJING_TEST_NO_UPDATE=1`）、`up_to_date`、`available`（`ok=true`，`sumsOk=true`，`sha256` 为 SUMS 中对应 MSI 的哈希）；失败语义：`state="error"`、`ok=false`、`errorCode` 与中文 `error`（`cancelled` 时 `error` 为空串；未捕获异常输出 `errorCode="internal"`、`error` 为异常类型名）。退出码：成功 0；mock 缺目录（`config`）、`cancelled`、`error`（含 `internal`）为 1。CLI 检查预算 `CLI_BUDGET_MS = 18000 ms`，冒烟脚本据此限制子进程时长。
+- **测试隔离环境变量**：
+
+| 变量 | 作用 |
+| --- | --- |
+| `MIJING_TEST_NO_UPDATE=1` | 完全禁用更新器：`state=disabled`，不联网、不排程、不写设置；日志 `[update] disabled (MIJING_TEST_NO_UPDATE=1)` |
+| `MIJING_UPDATE_API` | mock API 基址（仅允许回环 `127.0.0.1` / `::1` / `localhost`）；设置后进入 mock 模式，日志 `[update] mock mode api=... dir=<...> installBlocked=true` |
+| `MIJING_UPDATE_DIR` | mock 模式下的数据根目录（设置、更新包、`install.log` 均写入此处）；mock 模式但缺此变量时 `state=disabled`，日志 `[update] mock mode requires MIJING_UPDATE_DIR`（CLI 输出 `errorCode=config`，退出码 1） |
+| `MIJING_UPDATE_STARTUP_DELAY_MS` | 启动后首次自动检查延迟（默认 20000，下限 200） |
+| `MIJING_UPDATE_INTERVAL_MS` | 自动检查周期（默认 86400000，下限 200） |
+| `MIJING_UPDATE_RETRY_DELAY_MS` | 下载重试延迟（默认 2000，下限 0） |
+| `MIJING_TEST_NO_SYSTEM_CURSOR=1` | 既有：测试期间不触碰真实系统光标（见 v2.2.0 第 4 节） |
+
+mock 模式下不启动安装程序、不打开浏览器（`[update] install blocked (mock mode)`、`[update] open notes skipped (mock mode)`），仅用于自动化测试，正常使用无需设置。
+
+### 9. 安全策略、校验与错误处理
+
+- **传输与域名白名单**：所有请求仅允许 `http` / `https`、拒绝带 `UserInfo` 的 URL；常规模式要求 `https` 且默认端口，API 仅允许 `api.github.com`，资产与发布页仅允许 `github.com`、`objects.githubusercontent.com`、`release-assets.githubusercontent.com`；mock 模式允许回环地址（`127.0.0.1` / `::1` / `localhost`）；手动处理重定向，每次跳转后重新校验，最多 `MAX_REDIRECTS = 4` 次。
+- **体积与超时上限**：MSI ≤ `MAX_MSI_BYTES = 64 MiB`；`SHA256SUMS.txt` ≤ `MAX_SUMS_BYTES = 64 KB`；Releases API 响应 ≤ `MAX_API_BYTES = 2 MB`；API 超时 `API_TIMEOUT_MS = 15000`；下载头 / 读超时各 `20000 ms`；下载总超时 `DOWNLOAD_TOTAL_TIMEOUT_MS = 5 分钟`；CLI 预算 18 s。资产声明大小与返回 `Content-Length` / 实际字节不一致 → `size_mismatch`。
+- **版本与资产匹配**：仅接受纯三段 semver tag（`v` / `V` 前缀可去）；`prerelease: true`、draft、带预发布 / build 后缀 tag 或 404 → `up_to_date`；仅接受 `MijingXingyi-<version>-x64.msi` 与 `SHA256SUMS.txt` 两项资产，缺失 → `asset_missing`；`SHA256SUMS.txt` 解析出哈希必须为 64 位十六进制（`Hex64Regex`），缺失或无效 → `sha_missing`；先校验大小再校验 SHA256。
+- **错误码与中文文案**（`UpdateManager.ErrorTextFor`）：
+
+| errorCode | 典型触发 | 中文文案 |
+| --- | --- | --- |
+| `network` | 连接 / DNS / TLS 失败 | 无法连接更新服务器 |
+| `timeout` | 检查或下载超时 | 检查更新超时 |
+| `http` | 非 2xx 响应（5xx 等） | 更新服务器响应异常 |
+| `rate_limited` | GitHub API 限流（403 / 429 等） | 更新服务繁忙，请稍后再试 |
+| `parse` | JSON / 版本信息解析失败 | 更新信息解析失败 |
+| `asset_missing` | 未找到 `MijingXingyi-<ver>-x64.msi` 或 `SHA256SUMS.txt` | 未找到适用于本机的更新安装包 |
+| `url_not_allowed` | URL 不在白名单 / 非 https / 重定向越界 | 更新源不受信任，已取消 |
+| `sha_missing` | `SHA256SUMS.txt` 中缺少或无效的哈希条目 | 校验文件无效，已取消更新 |
+| `size_mismatch` | 声明大小与实际下载大小不符 | 安装包大小异常，已取消更新 |
+| `sha_mismatch` | 下载后或安装前 SHA256 复验失败 | 安装包校验失败，已取消更新 |
+| `io` | 创建目录 / 写文件 / 读文件失败 | 无法保存更新文件 |
+| `launch_failed` | `cmd.exe` 守候进程启动失败 | 无法启动安装程序 |
+| `cancelled` | 仅 CLI 预算耗尽 / 取消 | （CLI `error` 为空串；页面兜底「更新失败」） |
+
+  其他未列出错误码（及页面展示时的空文案）归为「更新失败」。后台自动失败静默、用户主动失败显示错误与「重试」，见第 5 节第 5 条。
+
+### 10. 补发标记修复（`native/HostContext.cs`）
+
+- `ResetPageStateFlags()` 重置三个补发标记：`cursorSettingSent`、`fullscreenSent`、`updateStatusSent`；`SendHostStateToPage()` 在页面 `state` 到达时对未发送项补发；`PushUpdateStatus()` 发送成功置 `updateStatusSent = true`。
+- 保留的重置时机（5 处）：`CreateWallpaperWindow()`（543 行）、`DestroyWallpaperWindow()`（769 行）、`OnNavigationStarted()`（897 行，导航开始 / 刷新 / 重建）、会话解锁恢复后（1269 行）、`ReloadCurrent()`（1398 行）。
+- 修复内容：去除「attach 成功」处（约 675 行）与 `OnNavigationSucceeded()` 中（约 904 行）的 `ResetPageStateFlags()`。原逻辑下，新文档 preload 的首次 `state` 可能早于 attach 完成 / 导航完成事件到达并已完成下发，随后再次重置标记，导致下一次 `state`（如控制台自动隐藏）重复下发 `cursorSetting` / `fullscreenApp`，出现全屏暂停（`html.mj-fullscreen-app` 被移除）与光标状态抖动、`mj-cursor-setting` / `mj-fullscreen-state` 事件重复派发。修复后补发标记仅在导航开始 / 重建 / 重建窗口 / 解锁 / reload 时重置。
+
+### 11. 构建与核验（v2.3.0，2026-12-29 实测）
+
+1. `node scripts/gen-cursors.js --check` → `CHECK_OK`（退出码 0）。
+2. `scripts\build-native.ps1` → 清空重建 `dist\秘境星仪\`，输出 30 个文件、2,692,589 字节，宿主 exe 516,096 字节，3 个 WebView2 SDK DLL 共 947,280 字节，打印 `BUILD_OK`。
+3. `scripts\build-msi.ps1 -SkipNative` → `release\秘境星仪-2.3.0-x64.msi`（1,576,960 字节，约 1.50 MB，SHA256 `d265c65ad518802424ecd5bb9ca001c06226d0a5446ee0c4bc389cd07a5f3f02`）。
+4. `scripts\build-setup.ps1` → `release\秘境星仪-2.3.0-x64-安装.exe`（1,754,112 字节，约 1.67 MB，SHA256 `72a9c416117dc5287fb45c6f4e5660f56ed3b411c3a13ff3b5346734b34b1dae`，徽标 `v2.3.0 · x64`，内嵌同一份 MSI，按 `MijingXingyi-2.3.0-x64.msi` 校验，内嵌 MSI 与独立 MSI 一致）。
+5. `node scripts/verify-setup.js` → 27 项检查全部通过，输出 `SETUP_VERIFY_OK`。
+6. `node scripts/smoke.js` → 42 个检查键、41 项必需，实测输出 `SMOKE_OK`；新增 4 项必需更新检查 `updateIsolationOk`、`updateUiProbeOk`、`updatePanelLayoutOk`、`updateBrowserHiddenOk`；多出的 1 个诊断字段为 `canvasExpectation`；启动宿主时默认注入 `MIJING_TEST_NO_UPDATE=1` 隔离真实联网。
+7. `node scripts/smoke-update.js` → 输出 `UPDATE_SMOKE_OK`（失败为 `UPDATE_SMOKE_FAILED`，stdout 附精简 JSON 报告）；离线安全：mock HTTP 服务仅监听 `127.0.0.1:0`，临时目录 `os.tmpdir()\mijing-update-smoke-<pid>` 作为 `MIJING_UPDATE_DIR`（`--keep-tmp` 保留），默认 exe `dist\秘境星仪\秘境星仪.exe`、默认 CDP 端口 9344，当前版本由 `native/Program.cs` 的 `APP_VERSION` 动态读取；子用例：
+   - A：`--check-update` CLI 契约（A0–A18，含 mock 采用探测、离线门控、版本 / 资产 / SUMS / URL 白名单 / 限流 / 5xx 重试 / 404 / tag 规则）。
+   - B：in-host mock 端到端（CDP 驱动 dist 产物：启动 → 下载 → 校验 → ready → DOM → notes / primary 拦截 → 设置持久化 → 周期调度 → autoInstall 自动安装拦截 → SHA 失败拒绝与重试（含合法回环重定向）→ SUMS 缺失 → 恶意重定向 → 资产缺失 → 旧包清理 → 日志守卫）。
+   - C：非回环 / 恶意 `MIJING_UPDATE_API` 拒绝（C0–C2，CLI 零外联）。
+   注意：`smoke.js` 与 `smoke-update.js` 均经 CDP 驱动 dist 产物，不要并发执行（宿主单实例 Mutex）。
+8. `node scripts/perf.js` → 约 60 s，实测输出 `PERF_OK` 并写入 `release\perf-native.txt`；基线注记已同步为 v2.3.0 的 30 文件 2,692,589 字节 / exe 516,096 字节；采样注入 `MIJING_TEST_NO_SYSTEM_CURSOR=1` 与 `MIJING_TEST_NO_UPDATE=1`。
+9. 静默安装 / 升级 / 卸载实测见第 4 节；`release\stage-2.3.0\` 含 `MijingXingyi-2.3.0-x64-Setup.exe`（1,754,112 字节）、`MijingXingyi-2.3.0-x64.msi`（1,576,960 字节）、`SHA256SUMS.txt`（192 字节，小写哈希、两空格分隔、Setup 在前 MSI 在后）、`notes-v2.3.0.md`（5,611 字节）。
+
+### 12. 性能实测（v2.3.0，2026-12-29）
+
+环境：Windows 11 x64（10.0.26300），20 逻辑核，WebView2 Runtime 159.0.0.0，Node v26.12.1，屏幕 1920×1200（CSS 1536×960 @ DPR 1.25）；来源 `release/perf-native.txt`。
+
+| 指标 | v2.3.0（2026-12-29） | 旧版 Electron 1.3.1（对比参考） |
+| --- | --- | --- |
+| 冷启动 spawn→target | 504 / 416 / 408 ms（n=3） | — |
+| 冷启动 spawn→页面就绪 | 1092 / 949 / 966 ms（平均约 1.00 s） | 1848 ms |
+| 空闲宿主内存 | 约 48.8 MiB（51,220,480 字节） | — |
+| 空闲进程树内存 | 7 个进程约 1,108.2 MiB（1,162,039,296 字节） | 4 个进程约 1,198.0 MiB（1,256,173,568 字节） |
+| 稳态空闲 CPU（单核口径） | 约 32.86%（宿主 0.45% + WebView2 子进程 32.41%） | 118.82% |
+| 渲染帧率（rAF 口径） | 约 55.26 fps | 94.33 fps |
+| 构建产物 | `dist\秘境星仪\` 30 文件 2,692,589 字节；exe 516,096 字节；3 个 WebView2 SDK DLL 共 947,280 字节 | — |
+
+注：渲染主循环与特效路径未改动，与 v2.2.0 实测（空闲 CPU 33.93%、54.99 fps、宿主 47.3 MiB、进程树 1110.8 MiB、冷启动就绪平均 954.3 ms）基本持平；差异主要来自整机负载波动。采样时注入 `MIJING_TEST_NO_SYSTEM_CURSOR=1` 与 `MIJING_TEST_NO_UPDATE=1`。
+
+### 13. 已知限制与待办
+
+- 发布产物（MSI 与 Setup）未做代码签名，Windows SmartScreen 可能对首次下载的安装包提示「未知发布者」。
+- 更新资产命名必须严格为 `MijingXingyi-<version>-x64.msi` 与 `SHA256SUMS.txt`，GitHub Release 的 tag 必须为纯三段 semver（如 `v2.3.0`）；预发布 / 带后缀 tag 或 draft 会被视为「已是最新」，暂无预发布通道。
+- GitHub API 匿名访问存在限流；后台自动检查失败静默，需要用户手动「检查更新」查看结果。
+- 自动化测试为避免外联默认以 `MIJING_TEST_NO_UPDATE=1` 隔离真实联网；更新完整链路由离线 mock 的 `smoke-update.js` 覆盖，真实 GitHub Releases 的网络环境（代理、限流、慢速）未纳入自动化。
+- 静默升级（2.2.0 → 2.3.0）与静默卸载已实测通过（退出码 0、无残留）；「由更新器自动安装并重启」的完整人工回归（交互环境下的下载 → 校验 → 安装 → 重启 → 版本核对）与多用户 / 多显示器场景待补测。
+- 性能数值随整机负载波动。
+
+### 14. 文档同步
+
+- `README.md`：已同步到 v2.3.0（顶部状态与下载表、功能特性、使用说明与更新区、性能实测（2.3.0 与 Electron 1.3.1 对比，2.2.0 保留为历史对照）、原生宿主模块、页面与资源、安装器与校验、从源码构建、测试命令、目录结构、常见问题（更新设置与日志位置）、版本历史（`2.3.0（当前版本，自动更新与更新提示）`；2.2.0 / 2.1.1 / 2.1.0 标为历史版本））。
+- `docs/native-refactor-spec.md`：本文件顶部状态 / 交付物 / 构建顺序 / 新特性索引、目录与产物契约、托盘与日志说明、历史引用与本节。
 
 ## 协作与提交
 
