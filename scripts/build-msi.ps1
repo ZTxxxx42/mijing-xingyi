@@ -245,8 +245,17 @@ Write-Step "light: 链接生成 $msiPath"
 # ICE91：目录固定位于用户配置目录（LocalAppData），不随 ALLUSERS 变化，属预期行为。
 # -ext WixUtilExtension：链接 util:CloseApplication 及 WixCloseApplications 自定义动作（CloseOldAppEarly
 #              内联 JScript 脚本控制在 253 字符内，不超过 CustomAction.Target 列 255 字符上限，避免 ICE03）。
-& $light $productWixobj $appFilesWixobj -nologo -ext WixUIExtension -ext WixUtilExtension -loc $zhWxl -loc $enWxl -cultures:zh-cn -dcl:high -sice:ICE38 -sice:ICE43 -sice:ICE61 -sice:ICE91 -out $msiPath
+# 输出到纯 ASCII 临时路径后再移动，避免英文区域设置 Windows 上 WiX 3.14 light.exe CreateCabFinish 报 LGHT0001 (0x8007007B)
+$msiTempPath = Join-Path $objDir "MijingXingyi-$productVersion-$productArch.msi"
+$wixpdbTempPath = Join-Path $objDir "MijingXingyi-$productVersion-$productArch.wixpdb"
+$wixpdbPath = Join-Path $releaseDir "秘境星仪-$productVersion-$productArch.wixpdb"
+if (Test-Path -LiteralPath $msiTempPath) { Remove-Item -LiteralPath $msiTempPath -Force }
+if (Test-Path -LiteralPath $wixpdbTempPath) { Remove-Item -LiteralPath $wixpdbTempPath -Force }
+
+& $light $productWixobj $appFilesWixobj -nologo -ext WixUIExtension -ext WixUtilExtension -loc $zhWxl -loc $enWxl -cultures:zh-cn -dcl:high -sice:ICE38 -sice:ICE43 -sice:ICE61 -sice:ICE91 -out $msiTempPath
 if ($LASTEXITCODE -ne 0) { throw "light 失败（退出码 $LASTEXITCODE）" }
+Move-Item -LiteralPath $msiTempPath -Destination $msiPath -Force
+if (Test-Path -LiteralPath $wixpdbTempPath) { Move-Item -LiteralPath $wixpdbTempPath -Destination $wixpdbPath -Force }
 
 if (-not (Test-Path -LiteralPath $msiPath -PathType Leaf)) { throw "未生成 MSI: $msiPath" }
 
