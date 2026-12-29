@@ -33,7 +33,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repoRoot
 
-$productVersion = '2.3.0'
+$productVersion = '2.4.0'
 $productArch = 'x64'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $sourceFile = Join-Path $repoRoot 'installer\Setup\Program.cs'

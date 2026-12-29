@@ -27,12 +27,12 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("秘境星仪 安装程序")]
-[assembly: AssemblyDescription("秘境星仪 2.3.0 安装引导程序（内嵌 MSI 安装包）")]
+[assembly: AssemblyDescription("秘境星仪 2.4.0 安装引导程序（内嵌 MSI 安装包）")]
 [assembly: AssemblyCompany("秘境星仪")]
 [assembly: AssemblyProduct("秘境星仪")]
 [assembly: AssemblyCopyright("Copyright © 2026 秘境星仪")]
-[assembly: AssemblyVersion("2.3.0.0")]
-[assembly: AssemblyFileVersion("2.3.0.0")]
+[assembly: AssemblyVersion("2.4.0.0")]
+[assembly: AssemblyFileVersion("2.4.0.0")]
 [assembly: ComVisible(false)]
 
 namespace MijingXingyi.Setup
@@ -684,7 +684,7 @@ namespace MijingXingyi.Setup
                 g.DrawPath(bpen, bp);
                 sf.Alignment = StringAlignment.Center;
                 sf.LineAlignment = StringAlignment.Center;
-                g.DrawString("v2.3.0 · x64", fb, fbt, badge, sf);
+                g.DrawString("v2.4.0 · x64", fb, fbt, badge, sf);
             }
         }
 
@@ -1097,8 +1097,8 @@ namespace MijingXingyi.Setup
     internal static class Program
     {
         private const string ResourceName = "MijingXingyiSetup.EmbeddedMsi";
-        private const string MsiFileName = "秘境星仪-2.3.0-x64.msi";
-        private const string TempMsiFileName = "MijingXingyi-2.3.0-x64.msi";
+        private const string MsiFileName = "秘境星仪-2.4.0-x64.msi";
+        private const string TempMsiFileName = "MijingXingyi-2.4.0-x64.msi";
         internal const string AppTitle = "秘境星仪 安装程序";
 
         internal delegate void ProgressCallback(string status, float progress);
@@ -1266,14 +1266,14 @@ namespace MijingXingyi.Setup
 
         private static void PrintUsage()
         {
-            Console.WriteLine(AppTitle + " 2.3.0");
+            Console.WriteLine(AppTitle + " 2.4.0");
             Console.WriteLine("用法：");
-            Console.WriteLine("  秘境星仪-2.3.0-x64-安装.exe                启动黑金星轨安装引导向导");
-            Console.WriteLine("  秘境星仪-2.3.0-x64-安装.exe /quiet         静默安装（透传 msiexec）");
-            Console.WriteLine("  秘境星仪-2.3.0-x64-安装.exe /passive       仅进度条安装");
-            Console.WriteLine("  秘境星仪-2.3.0-x64-安装.exe /quiet /norestart  静默安装且禁止自动重启");
-            Console.WriteLine("  秘境星仪-2.3.0-x64-安装.exe --extract <目录>  仅释放内嵌 MSI，不安装");
-            Console.WriteLine("  秘境星仪-2.3.0-x64-安装.exe --sha256       输出内嵌 MSI 的 SHA256");
+            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe                启动黑金星轨安装引导向导");
+            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe /quiet         静默安装（透传 msiexec）");
+            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe /passive       仅进度条安装");
+            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe /quiet /norestart  静默安装且禁止自动重启");
+            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe --extract <目录>  仅释放内嵌 MSI，不安装");
+            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe --sha256       输出内嵌 MSI 的 SHA256");
         }
 
         private static byte[] ReadEmbeddedMsi()

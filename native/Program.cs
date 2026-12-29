@@ -19,7 +19,7 @@ namespace MijingXingyi
 {
     internal static class Program
     {
-        internal const string APP_VERSION = "2.3.0";
+        internal const string APP_VERSION = "2.4.0";
         private const string APP_TITLE = "秘境星仪";
         private const string MUTEX_NAME = "Local\\MijingXingyi_SingleInstance";
         private const string ACTIVATE_EVENT_NAME = "Local\\MijingXingyi_Activate";
