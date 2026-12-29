@@ -1,22 +1,24 @@
 # 秘境星仪 v2.0.0 原生重构规格（Electron → C# + WebView2）
 
-> **状态：v2.0.0 已完成（历史）、v2.1.0 已交付（历史）；当前已发布版本 v2.1.1 已交付；其后的「黑曜鎏金」整体打磨为「未发布 / 开发中」（基于 v2.1.1 之后，尚未升版本、尚未重新打包或发布）**——原生宿主、构建/打包脚本、MSI 安装包与自绘向导 EXE 安装引导程序均已落地。v2.0.0 与 v2.1.0 的交付物与正文保留为历史；v2.1.1 的变更、构建核验与产物清单见文末「v2.1.1 更新记录」；其后未发布的「黑曜鎏金」打磨见文末「「黑曜鎏金」整体打磨更新记录（未发布，基于 v2.1.1 之后）」。
+> **状态：v2.0.0 已完成（历史）、v2.1.0 已交付（历史）、v2.1.1 已交付（历史）；当前已发布版本 v2.2.0（黑曜鎏金整体打磨）已交付并发布**——原生宿主、构建/打包脚本、MSI 安装包与自绘向导 EXE 安装引导程序均已落地。v2.0.0、v2.1.0 与 v2.1.1 的交付物与正文保留为历史；v2.2.0 的变更、构建核验、性能实测与产物清单见文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」。
 >
-> **v2.1.1 最终交付物**：`release/秘境星仪-2.1.1-x64.msi`（1,511,424 字节，约 1.44 MB / 1.43 MiB，SHA256 `045F2B0E4A47D2CEE66D9130D3EBB8458FEDA725B57CA30FBC608DDD3EB59AEA`）；`release/秘境星仪-2.1.1-x64-安装.exe`（1,688,576 字节，约 1.61 MB / 1.60 MiB，SHA256 `D6EB83ED76819730856350B02D1248B395B6152A4A179B51A5F910A1A4F458F9`，带金色图标、760×476 自定义安装向导，内嵌同一份 MSI，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。`dist\秘境星仪\` 30 个文件共 2,444,230 字节（约 2.33 MB），宿主 exe 392,704 字节。ProductCode `{02DEF438-CB1E-440C-88C0-B8C96EBDB8EA}`，UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`（`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`，支持从 1.x / 2.0.0 / 2.1.0 直接升级）。
+> **v2.2.0 最终交付物**：`release/秘境星仪-2.2.0-x64.msi`（1,556,480 字节，约 1.48 MB，SHA256 `A48EE8AA1CB3979C5C4F24DE7CF6FC65DFBB802BAD5FE23BC3FCE9066C6E16FC`）；`release/秘境星仪-2.2.0-x64-安装.exe`（1,733,632 字节，约 1.65 MB，SHA256 `0A2C963D636F0B5901E9FCD4C539E9AF43252456D7C9A723F8B11D073B89C1EB`，带金色图标、760×476 自定义安装向导、徽标 `v2.2.0 · x64`，版本信息 2.2.0.0，`OriginalFilename` 为 `秘境星仪-2.2.0-x64-安装.exe`，内嵌同一份 MSI，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。`dist\秘境星仪\` 30 个文件共 2,627,130 字节（约 2.5 MiB），宿主 exe 468,992 字节，另含 3 个 WebView2 SDK DLL 共 947,280 字节。ProductCode `{ADCAC6B4-E731-44C3-A425-EF91435FE3D1}`，UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`（`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`，支持从 1.x / 2.0.0 / 2.1.0 / 2.1.1 直接升级）；卸载 `msiexec /x {ADCAC6B4-E731-44C3-A425-EF91435FE3D1} /qn`。GitHub Release v2.2.0 资产命名：`MijingXingyi-2.2.0-x64-Setup.exe`、`MijingXingyi-2.2.0-x64.msi`、`SHA256SUMS.txt`。v2.2.0 取代 v2.1.1。
 >
-> **构建顺序（v2.1.1）**：`scripts/build-native.ps1` → `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（21 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`，性能基准沿用 2.1.0）。
+> **v2.1.1 历史交付物（已由 2.2.0 取代）**：`release/秘境星仪-2.1.1-x64.msi`（1,511,424 字节，约 1.44 MB / 1.43 MiB，SHA256 `045F2B0E4A47D2CEE66D9130D3EBB8458FEDA725B57CA30FBC608DDD3EB59AEA`）；`release/秘境星仪-2.1.1-x64-安装.exe`（1,688,576 字节，约 1.61 MB / 1.60 MiB，SHA256 `D6EB83ED76819730856350B02D1248B395B6152A4A179B51A5F910A1A4F458F9`），`dist\秘境星仪\` 30 个文件共 2,444,230 字节（约 2.33 MB），宿主 exe 392,704 字节。ProductCode `{02DEF438-CB1E-440C-88C0-B8C96EBDB8EA}`。v2.1.1 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.1.1 页面。
 >
-> **构建顺序（未发布「黑曜鎏金」开发构建）**：`node scripts/gen-cursors.js`（可选 `--check` 校验；`native/cursors/arrow.cur` / `hand.cur` 已随仓提交）→ `scripts/build-native.ps1`（检查并嵌入两个 `.cur` 资源）→ 其余同上。尚未重建 MSI / Setup，未升版本。
+> **构建顺序（v2.1.1，历史）**：`scripts/build-native.ps1` → `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（21 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`，性能基准沿用 2.1.0）。
 >
-> **v2.1.1 新特性索引**：主题星盘自定义光标（独立浏览器预览 `html.mj-custom-cursor` 自绘星盘光标，基础区域 `cursor: none`，四套主题 data-URI SVG 星盘，交互控件 `var(--mj-cursor-pointer)`、文本输入 `text`、`#loader` 始终 CSS 星盘；空闲 3.6 s 由 `html.mj-cursor-idle` 交还 CSS 静态星盘、唤醒时抬升星环 alpha ≥0.85 再撤回；恢复系统指针覆盖出窗 / 失焦 / 页面隐藏 / 拖拽出窗松手 / 碎屏退出）；宿主模式绝不隐藏系统指针，仅 `cursor.interactive`（桌面层且命中 `panel.HitRects` 交互区）时在 `#mj-fx-canvas` 叠加 30 px 主题星盘并跳过空闲淡出、点击可唤回；`InputForwarder` `cursor` 消息新增 `interactive`，preload 四参数转发 `onCursor(x, y, inside, interactive)`；smoke 必需检查 19→21（`fxCursorThemeOk`、`fxCursorHostNoHideOk`）；版本 2.1.1 与新 ProductCode。
+> **构建顺序（v2.2.0）**：`node scripts/gen-cursors.js`（可选 `--check` 校验；`native/cursors/arrow.cur` / `hand.cur` 已随仓提交）→ `scripts/build-native.ps1`（检查并嵌入两个 `.cur` 资源，`BUILD_OK`）→ `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（37 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`，写入 `release/perf-native.txt`）。2026-12-29 实测：`--check` 输出 `CHECK_OK`，MSI 1,556,480 字节，Setup 1,733,632 字节。
+>
+> **v2.1.1 新特性索引（历史）**：主题星盘自定义光标（独立浏览器预览 `html.mj-custom-cursor` 自绘星盘光标，基础区域 `cursor: none`，四套主题 data-URI SVG 星盘，交互控件 `var(--mj-cursor-pointer)`、文本输入 `text`、`#loader` 始终 CSS 星盘；空闲 3.6 s 由 `html.mj-cursor-idle` 交还 CSS 静态星盘、唤醒时抬升星环 alpha ≥0.85 再撤回；恢复系统指针覆盖出窗 / 失焦 / 页面隐藏 / 拖拽出窗松手 / 碎屏退出）；宿主模式绝不隐藏系统指针，仅 `cursor.interactive`（桌面层且命中 `panel.HitRects` 交互区）时在 `#mj-fx-canvas` 叠加 30 px 主题星盘并跳过空闲淡出、点击可唤回；`InputForwarder` `cursor` 消息新增 `interactive`，preload 四参数转发 `onCursor(x, y, inside, interactive)`；smoke 必需检查 19→21（`fxCursorThemeOk`、`fxCursorHostNoHideOk`）；版本 2.1.1 与新 ProductCode。
 >
 > **v2.1.0 新特性索引（历史）**：启动加载排版（「秘境星仪 / 正在唤醒神圣几何法阵...」）；`app/fx.css` + `app/fx.js`（鼠标拖尾 / 微准星、点击特效、`#mj-fx-canvas`、空闲休眠）；首次启动引导卡片 `#mj-onboard` 与 `?` 按钮 `#btn-guide` 重播；宿主 → 页面消息 `cursor` / `clickEffect` / `exitShatter` 与页面 → 宿主 `exitShatterDone`，宿主 `Exiting` 谓词与 3000 ms 兜底；preload `hitRects` 纳入引导卡片；安装引导程序自绘向导 UI 与真实退出码（0 / 3010 / 1641 / 1602）；版本 2.1.0 与 ProductCode `{C7D7BAF1-29F3-469A-975C-A8D99646A5F8}`。
 >
-> **黑曜鎏金打磨（未发布，基于 v2.1.1 之后）特性索引**：黑曜鎏金系统光标（`native/CursorManager.cs` + `scripts/gen-cursors.js` + `native/cursors/`，托盘与控制台双入口可开关，退出 / 异常 / `--restore-cursors` 自动恢复）；构图与光影重构（`MJ_LAYOUT` 构图配置、UnrealBloom 参数与构造顺序修正、暗角 `#mj-vignette`、鎏金环色与贴图细节）；氛围动态与 3D 视差（金尘粒子星场 + 中景 / 前景尘、呼吸动画、`mj-pointer` / `__MJ_FX__.pointer`）；低占用与前台全屏自动暂停（800 ms 全屏检测、`fullscreenApp`、`mj-fullscreen-app` / `mj-power-off`、`shouldSuspendRendering()`）；碎屏动画润色（`T_CRACK` / `T_HOLD` / `T_TOTAL`、`exitShatterDone` 单次防重与 2400 ms 看门狗）。详见文末「「黑曜鎏金」整体打磨更新记录（未发布，基于 v2.1.1 之后）」。
+> **v2.2.0 新特性索引（黑曜鎏金整体打磨）**：黑曜鎏金系统光标（`native/CursorManager.cs` + `scripts/gen-cursors.js` + `native/cursors/`，托盘与控制台双入口可开关，退出 / 异常 / `--restore-cursors` 自动恢复）；构图与光影重构（`MJ_LAYOUT` 构图配置、UnrealBloom 参数与构造顺序修正、暗角 `#mj-vignette`、鎏金环色与贴图细节）；氛围动态与 3D 视差（金尘粒子星场 + 中景 / 前景尘、呼吸动画、`mj-pointer` / `__MJ_FX__.pointer`）；低占用与前台全屏自动暂停（800 ms 全屏检测、`fullscreenApp`、`mj-fullscreen-app` / `mj-power-off`、`shouldSuspendRendering()`）；碎屏动画润色（`T_CRACK` / `T_HOLD` / `T_TOTAL`、`exitShatterDone` 单次防重与 2400 ms 看门狗）。详见文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」。
 >
-> **v2.1.0 历史交付物（已由 2.1.1 取代）**：`release/秘境星仪-2.1.0-x64.msi`（1,503,232 字节，约 1.43 MB，SHA256 `FEC8CBFD9132C728BB3900239F2FBDF4874E677F351C3A245E4F942C23040AD2`）；`release/秘境星仪-2.1.0-x64-安装.exe`（1,680,384 字节，约 1.60 MB，SHA256 `9213D74A3A02AC00968A1511D598A20E855F633137666F3E1F09B0C9793322D8`），`dist\秘境星仪\` 30 个文件共 2,424,507 字节（2.31 MB）。v2.1.0 安装包不再随仓库 `release/` 提供，GitHub Releases 的 v2.1.0 tag 仍保留其资产。
+> **v2.1.0 历史交付物（已由 2.2.0 取代）**：`release/秘境星仪-2.1.0-x64.msi`（1,503,232 字节，约 1.43 MB，SHA256 `FEC8CBFD9132C728BB3900239F2FBDF4874E677F351C3A245E4F942C23040AD2`）；`release/秘境星仪-2.1.0-x64-安装.exe`（1,680,384 字节，约 1.60 MB，SHA256 `9213D74A3A02AC00968A1511D598A20E855F633137666F3E1F09B0C9793322D8`），`dist\秘境星仪\` 30 个文件共 2,424,507 字节（2.31 MB）。v2.1.0 安装包不再随仓库 `release/` 提供，GitHub Releases 的 v2.1.0 tag 仍保留其资产。
 >
-> **v2.0.0 历史交付物（v2.0.0 历史）**：`release/秘境星仪-2.0.0-x64.msi`（1,490,944 字节）；`release/秘境星仪-2.0.0-x64-安装.exe`（1,644,032 字节，ProductCode `{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}`），已由 2.1.1 取代。
+> **v2.0.0 历史交付物（v2.0.0 历史）**：`release/秘境星仪-2.0.0-x64.msi`（1,490,944 字节）；`release/秘境星仪-2.0.0-x64-安装.exe`（1,644,032 字节，ProductCode `{D8A282C6-F66F-4BB3-B5D1-7AE97265B017}`），已由 2.2.0 取代。
 >
 > 本文件是本次重构的协作契约与历史记录，保留并在 README 中引用。文中提到的 `electron/*.js`、`scripts/afterPack.js` 均为重构前的旧版文件，已随 v2.0.0 移除，仅作对照说明；现行实现见 `native/`、`installer/`、`scripts/build-*.ps1`。
 >
@@ -29,7 +31,7 @@
 - 安装包体积：112 MB → 约 1.5–2.5 MB。
 - 常驻内存：Electron 数百 MB → WebView2 共享运行时约 100–150 MB，宿主 exe < 20 MB。
 - 功能与体验完全一致：全屏桌面壁纸层挂载（图标之下）、右下角交互控制台自动淡隐/悬停浮现、鼠标拖拽旋转、滚轮缩放、托盘（开机自启 / 重新加载 / 退出）、单实例。
-- 版本号：**2.0.0**（v2.0.0 历史；当前版本为 2.1.1，见文末「v2.1.1 更新记录」）；MSI 沿用 UpgradeCode `3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70`，实现从 Electron 1.x 的 MajorUpgrade 自动升级卸载。
+- 版本号：**2.0.0**（v2.0.0 历史；当前版本为 2.2.0，见文末「v2.2.0 更新记录」）；MSI 沿用 UpgradeCode `3f6b1c9a-72d4-4e8b-9a15-6c2d5e8f4b70`，实现从 Electron 1.x 的 MajorUpgrade 自动升级卸载。
 
 ## 工具链（本机已验证）
 
@@ -200,9 +202,9 @@ release/秘境星仪-2.0.0-x64-安装.exe  EXE 安装引导程序，内嵌同一
 
 ## v2.1.0 更新记录（历史，v2.0.0 之后）
 
-> 本节为 **v2.1.0 历史更新记录**，保留原文不变；v2.1.0 的 MSI 与 Setup 已由 v2.1.1 的对应文件取代，当前版本信息、ProductCode 与产物以文末「v2.1.1 更新记录」为准。
+> 本节为 **v2.1.0 历史更新记录**，保留原文不变；v2.1.0 的 MSI 与 Setup 已由 2.1.1 的对应文件取代（随后又被 2.2.0 取代），当前版本信息、ProductCode 与产物以文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」为准。
 >
-> 本节记录 v2.1.0 相对上文 v2.0.0 规格的新增与变更。上文正文保留为 v2.0.0 历史；凡与本节冲突之处（产物名、ProductCode、安装引导界面、退出流程等），以本节及文末「v2.1.1 更新记录」为准。
+> 本节记录 v2.1.0 相对上文 v2.0.0 规格的新增与变更。上文正文保留为 v2.0.0 历史；凡与本节冲突之处（产物名、ProductCode、安装引导界面、退出流程等），以本节及文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」为准。
 
 ### 1. 版本与产物
 
@@ -308,9 +310,11 @@ preload 的 `hitRects` 变更：
 
 注：`渲染帧率` 为 `window.__mjRendered` 统计的实际渲染帧，rAF 回调次数与之一并记录；旧版 Electron 为未节流 rAF 回调口径。v2.1.0 空闲 CPU 由 v2.0.0 历史基线（空闲单核约 57.6%）进一步降至约 46.7%。内存、CPU、冷启动与帧率均随整机负载波动，以上为 2026-12-28 当次 `release/perf-native.txt` 实测值。
 
-## v2.1.1 更新记录（v2.1.0 之后）
+## v2.1.1 更新记录（v2.1.0 之后，历史）
 
-> 本节记录 v2.1.1 相对 v2.1.0 的新增与变更。上文 v2.0.0 规格与「v2.1.0 更新记录（历史）」保留为历史；凡与上文冲突之处（ProductCode、产物名与哈希、cursor 协议、冒烟检查项），以本节为准。
+> 本节为 **v2.1.1 历史更新记录**，保留原文不变；v2.1.1 的 MSI 与 Setup 已由 2.2.0 的对应文件取代，v2.1.1 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.1.1 页面。当前版本信息、ProductCode、产物与性能数据以文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」为准。
+>
+> 本节记录 v2.1.1 相对 v2.1.0 的新增与变更。上文 v2.0.0 规格与「v2.1.0 更新记录（历史）」保留为历史；凡与上文冲突之处（ProductCode、产物名与哈希、cursor 协议、冒烟检查项），以本节及文末「v2.2.0 更新记录」为准。
 
 ### 1. 版本号（统一为 2.1.1）
 
@@ -360,22 +364,25 @@ preload 的 `hitRects` 变更：
 GitHub Release v2.1.1 资产命名：`MijingXingyi-2.1.1-x64-Setup.exe`、`MijingXingyi-2.1.1-x64.msi`、`SHA256SUMS.txt`。
 
 > **取代关系**：v2.1.1 的 MSI 与 Setup 取代 v2.1.0 的对应文件，v2.1.0 安装包不再随仓库 `release/` 提供；其 Release 资产仍保留在 GitHub Releases 的 v2.1.0 tag 下。v2.1.0 的 ProductCode、产物大小与哈希仅作为历史记录保留在上文「v2.1.0 更新记录（历史）」中。
+>
+> **已由 v2.2.0 取代**：v2.1.1 安装包不再随仓库 `release\` 提供；其 Release 资产仍保留在 GitHub Releases 的 v2.1.1 页面（该页面已注明可从 1.x / 2.0.0 / 2.1.0 升级）。v2.2.0 的 ProductCode、产物大小与哈希见文末「v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）」。
 
-## 「黑曜鎏金」整体打磨更新记录（未发布，基于 v2.1.1 之后）
+## v2.2.0 更新记录（v2.1.1 之后，「黑曜鎏金」整体打磨）
 
-> 本节记录 v2.1.1 之后进行中的「黑曜鎏金」整体打磨。**本轮处于开发中、尚未发布**：版本号仍为 2.1.1，未升版本、未重建 MSI / Setup、未发布 GitHub Release；下方数据为当前仓库工作区与 `dist\秘境星仪\`（未发布开发构建）实测。上文 v2.0.0 规格、「v2.1.0 更新记录（历史）」与「v2.1.1 更新记录」保留为历史；凡与上文冲突之处（系统光标行为、宿主 ↔ 页面协议、页面构图与控件、冒烟测试隔离等），以本节为准。
+> 本节记录 v2.2.0 相对 v2.1.1 的新增与变更，即「黑曜鎏金」整体打磨的正式发布版本。**v2.2.0 已发布**：版本号统一升至 2.2.0 / 2.2.0.0，已重建 MSI 与 Setup 并发布 GitHub Release；下方数据为 2026-12-29 对发布产物的实测。上文 v2.0.0 规格、「v2.1.0 更新记录（历史）」与「v2.1.1 更新记录（历史）」保留为历史；凡与上文冲突之处（系统光标行为、宿主 ↔ 页面协议、页面构图与控件、冒烟测试隔离等），以本节为准。
 
 ### 1. 状态与范围
 
-- **未发布**：`package.json`、`native/Program.cs` `APP_VERSION`、`native/app.manifest`、`installer/*` 等版本号文件均未改动；`release\秘境星仪-2.1.1-x64.msi` 与 `release\秘境星仪-2.1.1-x64-安装.exe` 仍为 v2.1.1 已发布产物，不含本轮改动。下载与安装以 v2.1.1 及 GitHub Releases 为准。
-- **开发构建产物**：`dist\秘境星仪\` 30 个文件、2,627,130 字节（约 2.5 MiB），宿主 exe 468,992 字节（v2.1.1 为 2,444,230 / 392,704）。
-- **ProductCode / UpgradeCode**：未变（未发新版本，沿用 v2.1.1 的 `{02DEF438-CB1E-440C-88C0-B8C96EBDB8EA}` / `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`）。
-- 本轮改动范围：原生宿主（系统光标管理、全屏检测、退出恢复）、页面（构图光影、氛围动态与视差、控制面板新开关、低占用与全屏暂停）、preload（宿主状态桥）、`fx.js` / `fx.css` 特效与星盘光标尺寸、构建脚本（光标资源生成与嵌入）、冒烟测试隔离。
+- **已发布版本 2.2.0**：`package.json` `version`、`native/Program.cs` `APP_VERSION`、`native/app.manifest`、`installer/Setup\{Program.cs,setup.manifest}`、`installer/Product.wxs`、`scripts/build-msi.ps1` / `scripts/build-setup.ps1` 均已统一升至 2.2.0 / 2.2.0.0（详见下表）；`release\秘境星仪-2.2.0-x64.msi`（1,556,480 字节）与 `release\秘境星仪-2.2.0-x64-安装.exe`（1,733,632 字节）已重建发布，GitHub Release 资产为 `MijingXingyi-2.2.0-x64-Setup.exe`、`MijingXingyi-2.2.0-x64.msi`、`SHA256SUMS.txt`。v2.2.0 取代 v2.1.1；v2.1.1 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.1.1 页面。
+- **发布产物**：`dist\秘境星仪\` 30 个文件、2,627,130 字节（约 2.5 MiB），宿主 exe 468,992 字节，3 个 WebView2 SDK DLL 共 947,280 字节（v2.1.1 为 30 文件 2,444,230 字节 / exe 392,704 字节）。
+- **ProductCode / UpgradeCode**：新 ProductCode `{ADCAC6B4-E731-44C3-A425-EF91435FE3D1}`；UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`；`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"` 不变，支持从 1.x / 2.0.0 / 2.1.0 / 2.1.1 直接升级。卸载：`msiexec /x {ADCAC6B4-E731-44C3-A425-EF91435FE3D1} /qn`。
+- 改动范围：原生宿主（系统光标管理、全屏检测、退出恢复）、页面（构图光影、氛围动态与视差、控制面板新开关、低占用与全屏暂停）、preload（宿主状态桥）、`fx.js` / `fx.css` 特效与星盘光标尺寸、构建脚本（光标资源生成与嵌入、版本号统一）、冒烟测试隔离。
 
 ### 2. 新增与变更文件
 
-| 文件 | 当前大小（字节） | 本轮变更要点 |
+| 文件 | 当前大小（字节） | v2.2.0 变更要点 |
 | --- | --- | --- |
+| `package.json`、`native/Program.cs`（`APP_VERSION`）、`native/app.manifest`、`installer/Setup/Program.cs`、`installer/Setup/setup.manifest`、`installer/Product.wxs`、`scripts/build-msi.ps1`、`scripts/build-setup.ps1` | — | 版本号统一升至 2.2.0 / 2.2.0.0：`package.json` `version` 2.2.0、`APP_VERSION` `"2.2.0"`、清单 `2.2.0.0`、Setup 程序集 / 文件 / 产品版本 2.2.0.0（`OriginalFilename` 为 `秘境星仪-2.2.0-x64-安装.exe`）、`Product.wxs` `Version="2.2.0"` 与新 ProductCode `{ADCAC6B4-E731-44C3-A425-EF91435FE3D1}`、构建脚本 `$productVersion = '2.2.0'` |
 | `native/CursorManager.cs` | 12,936 | 新增：系统光标管理（设置持久化、嵌入资源解压、`LoadCursorFromFileW` + `SetSystemCursor` 接管、`SPI_SETCURSORS` 恢复、`RestoreHard`、测试隔离） |
 | `native/cursors/arrow.cur`、`hand.cur` | 各 30,894 | 新增：三档 32 / 48 / 64 鎏金箭头与手型光标（`scripts/gen-cursors.js` 生成物，随仓提交） |
 | `native/cursors/arrow.svg`、`hand.svg` | 2,362 / 5,039 | 新增：同 SDF 几何导出的矢量参考（64 px 档位） |
@@ -390,13 +397,13 @@ GitHub Release v2.1.1 资产命名：`MijingXingyi-2.1.1-x64-Setup.exe`、`Mijin
 | `app/fx.js` | 67,129 | `THEME_PALETTES` 追加字段；`HOST_CURSOR_DRAW_SIZE` 30 → 28；`__MJ_FX__.pointer` / `mj-pointer`；全屏暂停；碎屏常量与 `exitShatterDone` 防重 / 2400 ms 看门狗 / 独立预览 650 ms |
 | `app/fx.css` | 18,914 | `#btn-cursor` 等新控件纳入星盘指针态；配套样式更新 |
 | `scripts/smoke.js` | 79,420 | 注射 `MIJING_TEST_NO_SYSTEM_CURSOR=1`；`REQUIRED_CHECKS` 21 → 37 项；新增 `restoreSystemCursors(exe)`、宿主日志分段分析、`pointer` / 光标开关 / 低占用 / 全屏暂停探测与 `cursorRestore` 核验；修复 CSS Nesting 下探测样式规则的兼容问题 |
-| `scripts/perf.js` | 42,327 | 实测复测并写入 `release/perf-native.txt`；基线注记已同步为开发构建 30 文件 2,627,130 字节 / exe 468,992 字节；旧 Electron 清理调用 `terminateHost(child, { restoreCursors: false })`（其不支持 `--restore-cursors`），每次原生清理输出 `cursorRestore`，采样末尾统一兜底 `--restore-cursors` |
+| `scripts/perf.js` | 42,327 | 实测复测并写入 `release/perf-native.txt`；基线注记已同步为 v2.2.0 30 文件 2,627,130 字节 / exe 468,992 字节；旧 Electron 清理调用 `terminateHost(child, { restoreCursors: false })`（其不支持 `--restore-cursors`），每次原生清理输出 `cursorRestore`，采样末尾统一兜底 `--restore-cursors` |
 
 ### 3. 新增与变更的宿主 ↔ 页面协议
 
 宿主 → 页面（`PostToPage`，preload 转发 / 处理）：
 
-- `{"type":"cursorSetting","enabled":true|false}`：宿主开关变化后下发；页面 `state` 首次到达时若尚未发送则补发（`SendHostStateToPage()`）；页面刷新 / 重建 / 附着成功后 `ResetPageStateFlags()` 重置已发送标记，下一次 `state` 重新下发。preload 收到后调 `setHostCursorEnabled(!!m.enabled, true)`：更新内部变量、同步 `window.__MJ_HOST__.cursorEnabled`、同步 `#btn-cursor` 的 `.active` / `aria-pressed`，并始终派发 `mj-cursor-setting`（`{enabled}`，宿主回发校正时即使值未变也派发）。
+- `{"type":"cursorSetting","enabled":true|false}`：宿主开关变化后下发；页面 `state` 首次到达时若未发送则补发（`SendHostStateToPage()`）；页面刷新 / 重建 / 附着成功后 `ResetPageStateFlags()` 重置已发送标记，下一次 `state` 重新下发。preload 收到后调 `setHostCursorEnabled(!!m.enabled, true)`：更新内部变量、同步 `window.__MJ_HOST__.cursorEnabled`、同步 `#btn-cursor` 的 `.active` / `aria-pressed`，并始终派发 `mj-cursor-setting`（`{enabled}`，宿主回发校正时即使值未变也派发）。
 - `{"type":"fullscreenApp","active":true|false}`：全屏检测状态变化时下发（`SendFullscreenState()`）；锁屏 / 会话断开时若原为全屏则下发 `active:false`；同样在 `state` 首次到达时补发。preload 收到后调 `applyFullscreenApp(!!m.active)`：更新 `window.__MJ_HOST__.fullscreenApp`、切换 `document.documentElement` 的 `mj-fullscreen-app` 类，并派发 `mj-fullscreen-state`（`{active}`）。
 
 页面 → 宿主（`window.chrome.webview.postMessage`）：
@@ -452,44 +459,47 @@ preload 共享状态与事件：
 - 全屏低占用暂停：`isPowerSavingPause()` = `html.mj-fullscreen-app && !html.mj-power-off && !isExiting()`；命中时清空一次运行时特效残留后休眠（跳过更新与绘制），由 `mj-fullscreen-state` 事件、`html` 类 `MutationObserver` 或新输入经 `wakeLoop()` 唤醒；碎屏退出期间不暂停、保持全帧率。
 - 碎屏退出：`T_CRACK = 0.38`（裂纹扩散）、`T_HOLD = 0.56`（定格蓄力）、`T_TOTAL = 1.66`（碎片坠落淡出结束）；`finishShatter()` 以 `doneCalled` 防重、try/catch 兜底并保证 `exitShatterDone` 只发一次（`hostExitNotified`）；宿主退出新增 2400 ms 看门狗，超时强制收尾并回发，避免宿主苦等 3000 ms 兜底；独立浏览器预览结束后 650 ms 移除 `body.mj-exiting`。
 
-### 8. 构建与核验（未发布开发构建）
+### 8. 构建与核验（v2.2.0，2026-12-29 实测）
 
-1. `node scripts/gen-cursors.js` 生成 / 自检 `native/cursors/*.cur` 与 `.svg`；`node scripts/gen-cursors.js --check` 只校验不写盘，实测输出 `CHECK_OK`（退出码 0）。脚本零依赖，仅用 Node 内置 `fs` / `path`。
-2. `scripts/build-native.ps1`：编译前检查 `native/cursors/arrow.cur`、`hand.cur` 是否存在（缺失即 throw）；csc 增加 `/resource:native\cursors\arrow.cur,mijing.cursor.arrow.cur` 与 `/resource:native\cursors\hand.cur,mijing.cursor.hand.cur`；清空重建 `dist\秘境星仪\`，输出文件清单、文件数与合计并打印 `BUILD_OK`。当前产物 30 个文件、2,627,130 字节，宿主 exe 468,992 字节。
-3. `scripts/smoke.js`：启动宿主时注入 `MIJING_TEST_NO_SYSTEM_CURSOR=1`，测试过程不触碰真实系统光标、不写光标设置；新增 `restoreSystemCursors(exe)` 在收尾时执行 `exe --restore-cursors` 作为兜底真实恢复（`terminateHost` 返回 `cursorRestore` 结果）。`REQUIRED_CHECKS` 由 21 项扩展为 37 项，在原有 `hrefOk` … `cleanupOk` 之外新增 16 项：`togglesPresentOk`、`togglesInitialStateOk`、`vignetteOk`、`layoutConfigOk`、`fxApiNamesOk`、`fxPointerOk`、`hostBridgeOk`、`cursorToggleHostOk`、`perfToggleOk`、`fullscreenPauseOk`、`exitShatterGuardOk`、`cursorLogOk`、`cursorTestModeLogOk`、`cursorRestoreLogOk`、`cursorCleanupOk`、`cursorCliOk`。实测 37/37 通过、输出 `SMOKE_OK`；日志新增 `[cursor]` 行包含 `initialized enabled=1`、`test-mode skip-apply enabled=1`、`enabled=0|1 source=page`、`test-mode skip-restore reason=page`、`restored reason=hard`，WARN/ERROR 为 0。
-4. `scripts/perf.js`：实测输出 `PERF_OK` 并写入 `release/perf-native.txt`；基线核对注记已同步为「2.1.1 黑曜鎏金（含黑曜鎏金原生系统光标 cursors 资源 + CursorManager、全屏应用检测、暗角与指针 API 视觉增强）应为 30 文件 2,627,130 字节，exe 468,992 字节」，与 [6] 实测一致；[8] 清理确认逐次输出 `cursorRestore=OK(exit=0, 53–77 ms)`，采样末尾兜底 `--restore-cursors` exit=0 / 57 ms。
-5. 未执行 / 未重建：`build-msi.ps1`、`build-setup.ps1`、`verify-setup.js` 与 MSI / Setup 安装卸载验证本轮均未重新运行；`release/` 中 2.1.1 安装包仍为已发布原件。
+1. `node scripts/gen-cursors.js --check` 只校验不写盘，实测输出 `CHECK_OK`（退出码 0）。脚本零依赖，仅用 Node 内置 `fs` / `path`；`native/cursors/*.cur` 与 `.svg` 已随仓提交。
+2. `scripts/build-native.ps1`：编译前检查 `native/cursors/arrow.cur`、`hand.cur` 是否存在（缺失即 throw）；csc 增加 `/resource:native\cursors\arrow.cur,mijing.cursor.arrow.cur` 与 `/resource:native\cursors\hand.cur,mijing.cursor.hand.cur`；清空重建 `dist\秘境星仪\`，输出文件清单、文件数与合计并打印 `BUILD_OK`。实测产物 30 个文件、2,627,130 字节，宿主 exe 468,992 字节，3 个 WebView2 SDK DLL 共 947,280 字节。
+3. `scripts/smoke.js`：启动宿主时注入 `MIJING_TEST_NO_SYSTEM_CURSOR=1`，测试过程不触碰真实系统光标、不写光标设置；`restoreSystemCursors(exe)` 在收尾时执行 `exe --restore-cursors` 作为兜底真实恢复（`terminateHost` 返回 `cursorRestore` 结果）。`REQUIRED_CHECKS` 由 21 项扩展为 37 项，在原有 `hrefOk` … `cleanupOk` 之外新增 16 项：`togglesPresentOk`、`togglesInitialStateOk`、`vignetteOk`、`layoutConfigOk`、`fxApiNamesOk`、`fxPointerOk`、`hostBridgeOk`、`cursorToggleHostOk`、`perfToggleOk`、`fullscreenPauseOk`、`exitShatterGuardOk`、`cursorLogOk`、`cursorTestModeLogOk`、`cursorRestoreLogOk`、`cursorCleanupOk`、`cursorCliOk`。实测 37/37 通过、输出 `SMOKE_OK`（含 `cursorCleanupOk`、`cursorCliOk`）；日志新增 `[cursor]` 行包含 `initialized enabled=1`、`test-mode skip-apply enabled=1`、`enabled=0|1 source=page`、`test-mode skip-restore reason=page`、`restored reason=hard`，`host.log` 尾部 40 行 WARN/ERROR 为 0。
+4. `scripts/perf.js`：实测输出 `PERF_OK` 并写入 `release/perf-native.txt`；基线核对注记已同步为「2.2.0 黑曜鎏金（含黑曜鎏金原生系统光标 cursors 资源 + CursorManager、全屏应用检测、暗角与指针 API 视觉增强）应为 30 文件 2,627,130 字节，exe 468,992 字节」，与 [2] 实测一致；清理确认每次 `terminateHost` 输出 `cursorRestore=OK(exit=0, 55–60 ms)`，采样末尾兜底 `--restore-cursors` exit=0 / 40 ms，无残留进程，`cursor-setting.txt` 不存在。数据见第 9 节。
+5. `scripts/build-msi.ps1 -SkipNative` → `release\秘境星仪-2.2.0-x64.msi`（1,556,480 字节，约 1.48 MB，SHA256 `A48EE8AA1CB3979C5C4F24DE7CF6FC65DFBB802BAD5FE23BC3FCE9066C6E16FC`）。
+6. `scripts/build-setup.ps1` → `release\秘境星仪-2.2.0-x64-安装.exe`（1,733,632 字节，约 1.65 MB，SHA256 `0A2C963D636F0B5901E9FCD4C539E9AF43252456D7C9A723F8B11D073B89C1EB`，徽标 `v2.2.0 · x64`，内嵌同一份 MSI，按 `MijingXingyi-2.2.0-x64.msi` 校验）。
+7. `node scripts/verify-setup.js` → 27 项检查全部通过，输出 `SETUP_VERIFY_OK`；`build-setup.ps1` 的 `-Msi` / `-OutFile` 默认值同步为 2.2.0。
+8. 静默安装 / 升级 / 卸载实测（2026-12-29）：在已安装 v2.1.1 的机器上 `msiexec /i release\秘境星仪-2.2.0-x64.msi /qn /norestart` → 退出码 0，文件更新为 2.2.0（`秘境星仪.exe` 468,992、`app\index.html` 147,751、`fx.css` 18,914、`fx.js` 67,129），旧 2.1.1 产品注册项被 MajorUpgrade 清除；`release\秘境星仪-2.2.0-x64-安装.exe /quiet /norestart` → 退出码 0；`msiexec /x {ADCAC6B4-E731-44C3-A425-EF91435FE3D1} /qn /norestart` → 退出码 0，安装目录、Products 注册键、图标目录、Setup 临时目录、`cursor-setting.txt` 均无残留，无残留进程。
 
-### 9. 性能实测（未发布开发构建复测）
+### 9. 性能实测（v2.2.0，2026-12-29）
 
-环境：Windows 11 build 26300，20 逻辑核，WebView2 159.0.0.0，Node v26.12.1，屏幕 1920×1200 @ DPR 1.25；2026-12-28 23:57–23:58 实测，来源 `release/perf-native.txt`。
+环境：Windows 11 x64（10.0.26300），20 逻辑核，WebView2 Runtime 159.0.0.0，Node v26.12.1，屏幕 1920×1200（CSS 1536×960 @ DPR 1.25）；2026-12-29T00:02:44Z–00:03:41Z UTC 实测，来源 `release/perf-native.txt`。
 
-| 指标 | 未发布开发构建 | 旧版 Electron（同文件对比参考） |
+| 指标 | v2.2.0（2026-12-29） | 旧版 Electron（同文件对比参考） |
 | --- | --- | --- |
-| 冷启动 spawn→target | 平均 439.0 ms（410–460，n=3） | 224.0 ms |
-| 冷启动 spawn→就绪 | 平均 1213.7 ms（983 / 1674 / 984，n=3） | 1869.0 ms |
-| spawn→下一帧 | 平均 1224.7 ms（992–1688） | — |
-| 空闲宿主 WorkingSet / Private | 47.5 MiB / 28.0 MiB | 152.3 MiB / 114.8 MiB |
-| 空闲子进程 WS / Private | 1100.8 MiB / 880.0 MiB（6 个） | 1031.7 MiB / 914.1 MiB（3 个） |
-| 空闲进程树 WS / Private | 1148.3 MiB / 908.0 MiB（7 进程） | 1183.9 MiB / 1028.9 MiB（4 进程） |
-| 10 s 窗口末快照（参考） | 进程树 WS 1110.4 MiB | WS 1101.7 MiB / Private 943.2 MiB |
-| 空闲 CPU（约 10 s 窗口，单核口径） | 39.29%（宿主 0.30% + 子进程 38.99%；10.379 s 窗口，4.078 s CPU） | 130.88%（宿主 3.42% + 子进程 127.46%；10.506 s 窗口，13.750 s CPU） |
-| 渲染帧率 | 55.31 fps（166 帧 / 3001.2 ms，rAF 496 次） | 81.60 fps（rAF 回调 245 帧 / 3002.4 ms） |
-| 构建产物 | `dist\秘境星仪\` 30 文件 2,627,130 字节；exe 468,992 字节 | — |
+| 冷启动 spawn→target | 平均 415.0 ms（387–459，n=3） | 228.0 ms |
+| 冷启动 spawn→就绪 | 平均 954.3 ms（936–984，n=3） | 2440.0 ms |
+| spawn→下一帧 | 平均 963.3 ms（946–992） | — |
+| 空闲宿主 WorkingSet / Private | 47.3 MiB / 27.7 MiB | 154.9 MiB / 114.7 MiB |
+| 空闲子进程 WS / Private | 1063.4 MiB / 842.0 MiB（6 个） | 1094.1 MiB / 975.9 MiB（3 个） |
+| 空闲进程树 WS / Private | 1110.8 MiB / 869.7 MiB（7 进程） | 1249.0 MiB / 1090.6 MiB（4 进程） |
+| 10 s 窗口末快照（参考） | 进程树 WS 1097.3 MiB | WS 1139.1 MiB / Private 979.4 MiB |
+| 空闲 CPU（约 10 s 窗口，单核口径） | 33.93%（宿主 0.30% + 子进程 33.63%；10.314 s 窗口，3.500 s CPU） | 142.74%（宿主 2.85% + 子进程 139.89%；10.399 s 窗口，14.844 s CPU） |
+| 渲染帧率 | 54.99 fps（165 帧 / 3000.7 ms，rAF 496 次） | 98.49 fps（rAF 回调 296 帧 / 3005.3 ms） |
+| 构建产物 | `dist\秘境星仪\` 30 文件 2,627,130 字节；exe 468,992 字节；3 个 WebView2 SDK DLL 共 947,280 字节 | — |
 
-注：渲染帧率口径同 v2.1.0（`window.__mjRendered` 实际渲染帧；旧版 Electron 为 rAF 回调口径）。本轮开发期间共采样两次：前一次（23:47–23:48）为 spawn→target 平均 421.3 ms、就绪平均 984.0 ms、空闲单核 CPU 49.32%、54.96 fps、宿主 WS 47.3 MiB；上表为最近一次（23:57–23:58）报告数据，两次差异（含第 2 次冷启动 1674 ms）主要来自整机负载波动。空闲内存与 v2.1.0 基准基本持平，以上仅为当次采样值。
+注：渲染帧率口径同 v2.1.0（`window.__mjRendered` 实际渲染帧；旧版 Electron 为 rAF 回调口径）。清理确认：每次 `terminateHost` 输出 `cursorRestore=OK(exit=0, 55–60 ms)`，末尾兜底 `--restore-cursors` exit=0 / 40 ms，`host.log` 尾部 40 行 WARN/ERROR 为 0，无残留进程，`cursor-setting.txt` 不存在（`MIJING_TEST_NO_SYSTEM_CURSOR=1`）。前一次采样（2026-12-28 23:57–23:58 UTC，保留作参考）：spawn→target 平均 439.0 ms（410–460）、就绪平均 1213.7 ms（983 / 1674 / 984）、宿主 WS/Private 47.5 / 28.0 MiB、子进程 1100.8 / 880.0 MiB、进程树 1148.3 / 908.0 MiB、10 s 末 48.2 / 1062.3 / 1110.4 MiB、空闲 CPU 39.29%（0.30% + 38.99%；10.379 s / 4.078 s）、55.31 fps（166 帧 / 3001.2 ms，rAF 496）；旧版 Electron 为 224.0 ms / 1869.0 ms / 130.88% / 81.60 fps。两次差异主要来自整机负载波动，以上为当次实测值。
 
 ### 10. 已知限制与待办
 
 - 360 等安全软件可能拦截未签名程序调用 `SetSystemCursor`，导致系统光标未切换（日志 `set system cursor failed`）；`--restore-cursors` 可恢复默认。
+- 发布产物（MSI 与 Setup）未做代码签名，Windows SmartScreen 可能对首次下载的安装包提示「未知发布者」。
 - Windows PowerShell 5.1 的 `System.Drawing.Icon` 无法加载 CUR（包括系统自带 `.cur`），`native/cursors/README.md` 提供 `LoadCursorFromFile` 校验方法。
-- 本轮未升版本、未重建 MSI / Setup、未做安装 / 卸载验证；`release/` 仍为 v2.1.1 产物。
 - 独立浏览器预览模式下「鎏金光标」仅提示「系统光标仅在桌面端生效」，不会替换系统指针。
-- 自动化测试未覆盖的范围：真实系统光标的视觉外观对比；真实碎屏退出流程（仅校验函数 / 常量存在、非退出态无 `body.mj-exiting`、`exitShatterDone` 防重）；宿主真实前台全屏窗口检测（仅验证页面 class 驱动暂停与恢复）；`MJ_LAYOUT.outerScale` 与默认 `centerYOffsetRatio` 处于模块作用域，无法从外部直接读取（仅在 `__MJ_CONFIG__` 显式覆写时校验范围，默认 `centerXRatio` 由暗角规则 `at 55% 48%` 间接验证）；原生输入通道路径与生产环境（不设 `MIJING_TEST_NO_SYSTEM_CURSOR`）下的真实光标替换 / 恢复仅经 `--restore-cursors` CLI 实测，未在冒烟测试中真实切换系统光标。
+- 自动化测试未覆盖的范围：真实系统光标的视觉外观对比；真实碎屏退出流程（仅校验函数 / 常量存在、非退出态无 `body.mj-exiting`、`exitShatterDone` 防重）；宿主真实前台全屏窗口检测（仅验证页面 class 驱动暂停与恢复）；`MJ_LAYOUT.outerScale` 与默认 `centerYOffsetRatio` 处于模块作用域，无法从外部直接读取（仅在 `__MJ_CONFIG__` 显式覆写时校验范围，默认 `centerXRatio` 由暗角规则 `at 55% 48%` 间接验证）；原生输入通道路径与生产环境（不设 `MIJING_TEST_NO_SYSTEM_CURSOR`）下的真实光标替换 / 恢复仅经 `--restore-cursors` CLI 实测，未在冒烟测试中真实切换系统光标。静默安装、静默升级（v2.1.1 → 2.2.0）与静默卸载已实测通过（退出码 0、无残留），交互式向导逐页点击与多用户 / 多显示器场景未做完整回归；全屏检测仅针对前台窗口，性能数值随整机负载波动。
 
 ### 11. 文档同步
 
-- `README.md`：功能特性、使用说明、补充说明、架构说明、性能实测复测、原生宿主模块、页面场景与构图、前端资源优化、从源码构建、目录结构、常见问题、版本历史（新增「未发布 / 开发中」条目）与相关文档已同步到本轮开发状态。
+- `README.md`：顶部状态与下载表（哈希、ProductCode、升级与 FAQ、路径 2.1.1 → 2.2.0）、功能特性、架构说明与架构对比表、性能实测（2.2.0，黑曜鎏金）、原生宿主模块、页面场景与构图、前端资源优化、安装器、从源码构建、目录结构、常见问题、版本历史（`2.2.0（当前已发布版本，黑曜鎏金整体打磨）`；2.1.1 标为历史版本）与相关文档已同步到 v2.2.0 发布状态。
 - `native/cursors/README.md`：更新「与宿主 / 页面的关系」中宿主文件指向（`CursorManager.cs`、嵌入资源、`--restore-cursors`、测试隔离）与 `THEME_PALETTES` 字段名。
 
 ## 协作与提交

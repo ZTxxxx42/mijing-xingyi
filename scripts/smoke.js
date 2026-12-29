@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 冒烟测试（原生宿主版 2.1.1）：启动 dist\秘境星仪\秘境星仪.exe，通过 CDP 验证：
+ * 冒烟测试（原生宿主版 2.2.0）：启动 dist\秘境星仪\秘境星仪.exe，通过 CDP 验证：
  *   - 页面以 https://app.local/index.html 加载、标题正确
  *   - reload 后 preload 仍被注入（文档创建脚本），无 JS 异常 / console error / log error
  *   - 无网络失败、无 4xx/5xx 响应，favicon.ico 返回 200
