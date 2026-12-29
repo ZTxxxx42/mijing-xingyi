@@ -1,10 +1,6 @@
-/* 秘境星仪 — 主题配乐播放引擎 (外部 M4A 成品优先 + 柔和母带链 + 合成兜底)
- * - 优先循环播放 app/audio/<theme>.m4a（黑曜鎏金 / 苍穹秘银 / 秘境翡翠 / 虚空紫晶）
- * - 通过 AudioContext.createMediaElementSource 接入“先稳峰、再塑形、轻胶合”母带链：
- *     次声波高通(38Hz) -> 280Hz去箱音(-3.0dB) -> 3kHz主旋律微提(+1.2dB) -> 8.5kHz高架去毛刺(-6.5dB)
- *     -> 柔和胶合压缩(-14dB, 2.2:1) -> 砖墙限幅(-1.5dB, 12:1)
- * - 切歌时增加短包络淡出/淡入，避免切歌瞬间爆音
- * - 内置 AnalyserNode 驱动 3D 音频律动；保留机械钟表擒纵滴答声与休眠自动淡出恢复
+/* 秘境星仪 — 主题配乐播放引擎 (外部 M4A 成品优先 + 轻度母带与响度 1.2 + 合成兜底)
+ * - 还原最初版干净直出的音质路线：去掉重度 EQ 削噪与抽吸式压缩，保留清晰高保真原声
+ * - 仅做基础防削波保护与目标响度校准（1.2），同时保留 3D 音频律动、钟表滴答与休眠淡出恢复
  */
 (function () {
   'use strict';
@@ -12,16 +8,16 @@
   var STORAGE_KEY = 'mijing_xingyi_bgm_v1';
 
   var AUDIO_FILES = {
-    obsidianGold: { src: './audio/obsidian-gold.m4a', title: '黑曜鎏金', trim: 1.04 },
-    celestialSilver: { src: './audio/celestial-silver.m4a', title: '苍穹秘银', trim: 1.08 },
-    arcaneEmerald: { src: './audio/arcane-emerald.m4a', title: '秘境翡翠', trim: 1.06 },
-    emeraldSanctum: { src: './audio/arcane-emerald.m4a', title: '秘境翡翠', trim: 1.06 },
-    voidAmethyst: { src: './audio/void-amethyst.m4a', title: '虚空紫晶', trim: 1.02 }
+    obsidianGold: { src: './audio/obsidian-gold.m4a', title: '黑曜鎏金', trim: 1.2 },
+    celestialSilver: { src: './audio/celestial-silver.m4a', title: '苍穹秘银', trim: 1.2 },
+    arcaneEmerald: { src: './audio/arcane-emerald.m4a', title: '秘境翡翠', trim: 1.2 },
+    emeraldSanctum: { src: './audio/arcane-emerald.m4a', title: '秘境翡翠', trim: 1.2 },
+    voidAmethyst: { src: './audio/void-amethyst.m4a', title: '虚空紫晶', trim: 1.2 }
   };
 
   var state = {
     enabled: false,
-    volume: 0.72,
+    volume: 1.2,
     tickEnabled: true,
     themeKey: 'obsidianGold',
     suspended: false,
@@ -32,7 +28,7 @@
     var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && typeof saved === 'object') {
       if (typeof saved.volume === 'number' && isFinite(saved.volume)) {
-        state.volume = Math.max(0, Math.min(1, saved.volume));
+        state.volume = Math.max(0, Math.min(1.5, saved.volume));
       }
       if (typeof saved.tickEnabled === 'boolean') {
         state.tickEnabled = saved.tickEnabled;
@@ -78,48 +74,24 @@
       return false;
     }
 
-    // 先稳峰、再塑形、轻胶合母带链（减少抽吸感与高频毛刺）
+    // 最初版直出路线：仅保留极轻次声波高通与防削波限幅，不破坏高频空气感与动态
     var subHp = actx.createBiquadFilter();
     subHp.type = 'highpass';
-    subHp.frequency.value = 38;
+    subHp.frequency.value = 28;
     subHp.Q.value = 0.7;
 
-    var mudCut = actx.createBiquadFilter();
-    mudCut.type = 'peaking';
-    mudCut.frequency.value = 280;
-    mudCut.Q.value = 1.3;
-    mudCut.gain.value = -3.0;
-
-    var presence = actx.createBiquadFilter();
-    presence.type = 'peaking';
-    presence.frequency.value = 3000;
-    presence.Q.value = 1.0;
-    presence.gain.value = 1.2;
-
-    var hissCut = actx.createBiquadFilter();
-    hissCut.type = 'highshelf';
-    hissCut.frequency.value = 8500;
-    hissCut.gain.value = -6.5;
-
-    var glueComp = actx.createDynamicsCompressor();
-    glueComp.threshold.value = -14;
-    glueComp.knee.value = 20;
-    glueComp.ratio.value = 2.2;
-    glueComp.attack.value = 0.015;
-    glueComp.release.value = 0.30;
-
-    var limiter = actx.createDynamicsCompressor();
-    limiter.threshold.value = -1.5;
-    limiter.knee.value = 2.0;
-    limiter.ratio.value = 12;
-    limiter.attack.value = 0.002;
-    limiter.release.value = 0.12;
+    var safetyLimiter = actx.createDynamicsCompressor();
+    safetyLimiter.threshold.value = -0.5;
+    safetyLimiter.knee.value = 6.0;
+    safetyLimiter.ratio.value = 12;
+    safetyLimiter.attack.value = 0.002;
+    safetyLimiter.release.value = 0.12;
 
     musicGain = actx.createGain();
-    musicGain.gain.value = 1.30;
+    musicGain.gain.value = 1.2;
 
     tickGain = actx.createGain();
-    tickGain.gain.value = 0.14;
+    tickGain.gain.value = 0.16;
 
     masterGain = actx.createGain();
     masterGain.gain.value = 0.0001;
@@ -141,12 +113,8 @@
       mediaSource = null;
     }
 
-    subHp.connect(mudCut);
-    mudCut.connect(presence);
-    presence.connect(hissCut);
-    hissCut.connect(glueComp);
-    glueComp.connect(limiter);
-    limiter.connect(musicGain);
+    subHp.connect(safetyLimiter);
+    safetyLimiter.connect(musicGain);
 
     musicGain.connect(masterGain);
     tickGain.connect(masterGain);
@@ -275,15 +243,15 @@
   function syncGain(timeConstant) {
     if (!actx || !masterGain) return;
     var now = actx.currentTime;
-    var tr = getTrack();
-    var trim = typeof tr.trim === 'number' && isFinite(tr.trim) ? tr.trim : 1.0;
-    var safeVol = Math.min(1.0, Math.max(0, state.volume * trim));
-    var target = (state.enabled && !state.suspended) ? Math.max(0.0001, safeVol) : 0.0001;
+    var target = (state.enabled && !state.suspended) ? Math.max(0.0001, state.volume) : 0.0001;
     var tc = (typeof timeConstant === 'number' && isFinite(timeConstant))
       ? timeConstant
       : (state.enabled && !state.suspended ? 0.18 : 0.12);
     masterGain.gain.cancelScheduledValues(now);
     masterGain.gain.setTargetAtTime(target, now, tc);
+    if (musicGain) {
+      musicGain.gain.value = 1.2;
+    }
     if (audioEl) {
       audioEl.volume = 1.0;
     }
@@ -328,7 +296,7 @@
 
   function setVolume(vol) {
     if (typeof vol !== 'number' || !isFinite(vol)) return;
-    state.volume = Math.max(0, Math.min(1, vol));
+    state.volume = Math.max(0, Math.min(1.5, vol));
     saveState();
     syncGain(0.10);
     emitChange();
@@ -345,7 +313,6 @@
     state.themeKey = themeKey;
     clearThemeSwitchTimer();
     if (actx && state.enabled && !state.suspended) {
-      // 短淡出再切曲并淡入，避免切歌瞬间爆音
       syncGain(0.045);
       themeSwitchTimer = setTimeout(function () {
         themeSwitchTimer = null;
