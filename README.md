@@ -12,9 +12,9 @@
 
 ## 效果预览
 
-![控制台浮现](docs/screenshots/console-preview.png)
+![控制台浮现（v2.5.0）](docs/screenshots/console-preview.png)
 
-更多存档截图：`docs/screenshots/drag-before.png`、`docs/screenshots/drag-after.png`、`docs/screenshots/wheel-in.png`、`docs/screenshots/wheel-out.png`。
+更多 `v2.5.0` 存档截图：[默认视角](docs/screenshots/drag-before.png) · [拖拽旋转后](docs/screenshots/drag-after.png) · [滚轮放大](docs/screenshots/wheel-in.png) · [滚轮缩小](docs/screenshots/wheel-out.png)。
 
 ---
 
