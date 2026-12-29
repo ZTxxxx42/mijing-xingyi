@@ -122,6 +122,14 @@ namespace MijingXingyi
         public const uint OCR_NORMAL = 32512;
         public const uint OCR_HAND = 32649;
 
+        // ---- dwmapi (Win11 圆角与暗色边框) ----
+        public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        public const int DWMWCP_ROUND = 2;
+
+        [DllImport("dwmapi.dll", ExactSpelling = true)]
+        public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
         // ---- user32 ----
         [DllImport("user32.dll", EntryPoint = "GetShellWindow", ExactSpelling = true)]
         public static extern IntPtr GetShellWindow();

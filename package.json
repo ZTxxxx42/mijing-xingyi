@@ -9,6 +9,7 @@
     "build:native": "pwsh -NoProfile -File scripts/build-native.ps1",
     "build:msi": "pwsh -NoProfile -File scripts/build-msi.ps1",
     "build:setup": "pwsh -NoProfile -File scripts/build-setup.ps1",
+    "build:we": "node scripts/build-we.js",
     "verify:setup": "node scripts/verify-setup.js",
     "sync-version": "node scripts/sync-version.js",
     "check-version": "node scripts/sync-version.js --check",

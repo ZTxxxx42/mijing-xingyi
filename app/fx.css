@@ -18,18 +18,22 @@
   background: radial-gradient(circle at 50% 48%, rgba(36, 26, 12, 0.55) 0%, #060609 58%, #040407 100%);
 }
 .loader-title {
-  margin-top: 4px;
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: 0.34em;
-  color: rgba(255, 245, 224, 0.94);
-  text-shadow: 0 0 18px rgba(255, 192, 82, 0.35);
+  margin-top: 6px;
+  font-family: var(--mj-font-display, "Noto Serif SC", "Songti SC", "STSong", Georgia, serif);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.38em;
+  padding-left: 0.38em;
+  color: rgba(255, 246, 226, 0.96);
+  text-shadow: 0 0 22px rgba(255, 192, 82, 0.42);
 }
 .loader-sub {
-  margin-top: 6px;
+  margin-top: 7px;
+  font-family: var(--mj-font-sans, Inter, "Microsoft YaHei UI", sans-serif);
   font-size: 11px;
-  letter-spacing: 0.22em;
-  color: rgba(255, 255, 255, 0.52);
+  font-weight: 400;
+  letter-spacing: 0.24em;
+  color: rgba(255, 255, 255, 0.56);
 }
 
 /* 运行时鼠标 / 点击 / 碎屏退出 全屏特效画布（不拦截任何输入） */
@@ -355,11 +359,12 @@ html.mj-custom-cursor body.mj-exiting input[type="range"]::-moz-range-thumb {
   height: 22px;
 }
 .mj-ob-title {
-  font-size: 14px;
+  font-family: var(--mj-font-display, "Noto Serif SC", "Songti SC", "STSong", Georgia, serif);
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  color: #fff;
-  margin-bottom: 4px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 248, 234, 0.98);
+  margin-bottom: 5px;
 }
 .mj-ob-desc {
   font-size: 12px;

@@ -1359,12 +1359,178 @@ namespace MijingXingyi
             }
         }
 
-        // ---- 托盘 ----
+        // ---- 托盘（黑曜鎏金暗色菜单渲染器） ----
+
+        private sealed class MijingMenuColorTable : ProfessionalColorTable
+        {
+            private static readonly Color Bg = Color.FromArgb(16, 15, 22);
+            private static readonly Color Border = Color.FromArgb(118, 88, 42);
+            private static readonly Color HoverBg = Color.FromArgb(42, 34, 24);
+            private static readonly Color HoverBorder = Color.FromArgb(204, 158, 72);
+
+            public override Color ToolStripDropDownBackground { get { return Bg; } }
+            public override Color ImageMarginGradientBegin { get { return Bg; } }
+            public override Color ImageMarginGradientMiddle { get { return Bg; } }
+            public override Color ImageMarginGradientEnd { get { return Bg; } }
+            public override Color MenuBorder { get { return Border; } }
+            public override Color MenuItemBorder { get { return HoverBorder; } }
+            public override Color MenuItemSelected { get { return HoverBg; } }
+            public override Color MenuItemSelectedGradientBegin { get { return HoverBg; } }
+            public override Color MenuItemSelectedGradientEnd { get { return HoverBg; } }
+            public override Color SeparatorDark { get { return Color.FromArgb(56, 212, 168, 82); } }
+            public override Color SeparatorLight { get { return Color.Transparent; } }
+        }
+
+        private sealed class MijingMenuRenderer : ToolStripProfessionalRenderer
+        {
+            private static readonly Color BgColor = Color.FromArgb(16, 15, 22);
+            private static readonly Color BorderColor = Color.FromArgb(124, 92, 44);
+            private static readonly Color HoverFill = Color.FromArgb(46, 37, 24);
+            private static readonly Color HoverStroke = Color.FromArgb(185, 144, 68);
+            private static readonly Color GoldAccent = Color.FromArgb(255, 192, 78);
+            private static readonly Color CheckBadgeFill = Color.FromArgb(38, 255, 186, 66);
+            private static readonly Color TextNormal = Color.FromArgb(236, 232, 222);
+            private static readonly Color TextHover = Color.FromArgb(255, 244, 214);
+            private static readonly Color TextDisabled = Color.FromArgb(122, 118, 132);
+            private static readonly Color SepColor = Color.FromArgb(52, 224, 178, 92);
+
+            public MijingMenuRenderer() : base(new MijingMenuColorTable())
+            {
+                RoundedEdges = false;
+            }
+
+            protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+            {
+                using (SolidBrush b = new SolidBrush(BgColor))
+                {
+                    e.Graphics.FillRectangle(b, e.AffectedBounds);
+                }
+            }
+
+            protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
+            {
+                using (SolidBrush b = new SolidBrush(BgColor))
+                {
+                    e.Graphics.FillRectangle(b, e.AffectedBounds);
+                }
+            }
+
+            protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+            {
+                Rectangle r = new Rectangle(0, 0, e.AffectedBounds.Width - 1, e.AffectedBounds.Height - 1);
+                using (Pen p = new Pen(BorderColor, 1f))
+                {
+                    e.Graphics.DrawRectangle(p, r);
+                }
+            }
+
+            protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                Rectangle rect = new Rectangle(6, 2, e.Item.Width - 12, e.Item.Height - 4);
+                if (e.Item.Selected && e.Item.Enabled)
+                {
+                    using (System.Drawing.Drawing2D.GraphicsPath path = CreateRoundedRect(rect, 6))
+                    using (SolidBrush fill = new SolidBrush(HoverFill))
+                    using (Pen border = new Pen(HoverStroke, 1f))
+                    {
+                        g.FillPath(fill, path);
+                        g.DrawPath(border, path);
+                    }
+                }
+                else
+                {
+                    using (SolidBrush bg = new SolidBrush(BgColor))
+                    {
+                        g.FillRectangle(bg, new Rectangle(0, 0, e.Item.Width, e.Item.Height));
+                    }
+                }
+            }
+
+            protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+            {
+                e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                if (!e.Item.Enabled) e.TextColor = TextDisabled;
+                else if (e.Item.Selected) e.TextColor = TextHover;
+                else e.TextColor = TextNormal;
+                base.OnRenderItemText(e);
+            }
+
+            protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                Rectangle box = new Rectangle(e.ImageRectangle.X + 2, e.ImageRectangle.Y + 2,
+                    Math.Max(14, e.ImageRectangle.Width - 4), Math.Max(14, e.ImageRectangle.Height - 4));
+                using (System.Drawing.Drawing2D.GraphicsPath badge = CreateRoundedRect(box, 4))
+                using (SolidBrush fill = new SolidBrush(CheckBadgeFill))
+                {
+                    g.FillPath(fill, badge);
+                }
+                PointF p1 = new PointF(box.Left + box.Width * 0.24f, box.Top + box.Height * 0.54f);
+                PointF p2 = new PointF(box.Left + box.Width * 0.44f, box.Top + box.Height * 0.74f);
+                PointF p3 = new PointF(box.Left + box.Width * 0.78f, box.Top + box.Height * 0.30f);
+                using (Pen pen = new Pen(GoldAccent, 1.8f))
+                {
+                    pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                    pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                    pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+                    g.DrawLines(pen, new PointF[] { p1, p2, p3 });
+                }
+            }
+
+            protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+            {
+                int y = e.Item.Height / 2;
+                using (Pen p = new Pen(SepColor, 1f))
+                {
+                    e.Graphics.DrawLine(p, 12, y, e.Item.Width - 12, y);
+                }
+            }
+
+            private static System.Drawing.Drawing2D.GraphicsPath CreateRoundedRect(Rectangle bounds, int radius)
+            {
+                int d = radius * 2;
+                System.Drawing.Drawing2D.GraphicsPath path = new System.Drawing.Drawing2D.GraphicsPath();
+                path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90);
+                path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90);
+                path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+                path.AddArc(bounds.Left, bounds.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+                return path;
+            }
+        }
+
+        private static void ApplyDarkRoundedMenuStyle(ContextMenuStrip menu)
+        {
+            if (menu == null || !menu.IsHandleCreated) return;
+            try
+            {
+                int dark = 1;
+                NativeMethods.DwmSetWindowAttribute(menu.Handle, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+                int corner = NativeMethods.DWMWCP_ROUND;
+                NativeMethods.DwmSetWindowAttribute(menu.Handle, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
+            }
+            catch (Exception)
+            {
+                // Win10 等不支持圆角属性的环境静默降级
+            }
+        }
 
         private void CreateTray()
         {
             if (tray != null) return;
             trayMenu = new ContextMenuStrip();
+            trayMenu.Renderer = new MijingMenuRenderer();
+            trayMenu.ShowImageMargin = true;
+            trayMenu.ShowCheckMargin = false;
+            trayMenu.BackColor = Color.FromArgb(16, 15, 22);
+            trayMenu.ForeColor = Color.FromArgb(236, 232, 222);
+            trayMenu.Padding = new Padding(4, 6, 4, 6);
+            try { trayMenu.Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular); }
+            catch (Exception) { }
+            trayMenu.HandleCreated += delegate { ApplyDarkRoundedMenuStyle(trayMenu); };
 
             loginMenuItem = new ToolStripMenuItem("开机自启");
             loginMenuItem.CheckOnClick = true;
@@ -1440,10 +1606,16 @@ namespace MijingXingyi
             trayMenu.Items.Add(reloadItem);
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add(quitItem);
+            foreach (ToolStripItem mi in trayMenu.Items)
+            {
+                ToolStripMenuItem item = mi as ToolStripMenuItem;
+                if (item != null) item.Padding = new Padding(4, 4, 14, 4);
+            }
             trayMenu.Opening += delegate
             {
                 try
                 {
+                    ApplyDarkRoundedMenuStyle(trayMenu);
                     if (loginMenuItem != null) loginMenuItem.Checked = IsLoginItemEnabled();
                     if (cursorMenuItem != null) cursorMenuItem.Checked = CursorManager.Enabled;
                     if (pauseMaximizedItem != null) pauseMaximizedItem.Checked = pauseOnMaximized;

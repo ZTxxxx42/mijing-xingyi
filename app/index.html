@@ -17,25 +17,111 @@
     </script>
 
     <style>
+        :root {
+            --mj-font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+            --mj-font-sans: Inter, "Microsoft YaHei UI", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+            --mj-font-mono: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
+        }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         html, body {
             margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-            font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+            font-family: var(--mj-font-sans);
+            -webkit-font-smoothing: antialiased;
+            text-rendering: optimizeLegibility;
+            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
             background-color: #050508;
             user-select: none; -webkit-user-select: none;
         }
-        #canvas-container { position: fixed; inset: 0; width: 100vw; height: 100vh; cursor: grab; }
-        #canvas-container:active { cursor: grabbing; }
+        .font-mono {
+            font-family: var(--mj-font-mono) !important;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.01em;
+        }
+        #control-panel .mj-brand-title {
+            font-family: var(--mj-font-display);
+            font-weight: 600;
+            letter-spacing: 0.08em;
+        }
+        #canvas-container { position: fixed; inset: 0; width: 100vw; height: 100vh; cursor: var(--mj-cursor-grab, grab); }
+        #canvas-container:active { cursor: var(--mj-cursor-grabbing, grabbing); }
         canvas { display: block; width: 100%; height: 100%; }
 
-        /* 暗角与雾气覆盖层：位于 3D 画布之上、fx 特效层(35) 与控制台(40) 之下，不拦截任何事件
-           视觉中心对齐右移后的星仪（55% 48%），主体保持通透，四周与左侧桌面图标区渐暗 */
+        /* 屏幕边缘渐变深黯星空暗角层：位于 3D 画布之上、fx 特效层(35) 与控制台(40) 之下，不拦截任何事件
+           视觉中心对齐右移后的星仪（55% 48%），主体保持通透，四周与左侧桌面图标区彻底渐暗至纯黑深空 */
         #mj-vignette {
             position: fixed; inset: 0; z-index: 20; pointer-events: none;
             background:
-                linear-gradient(90deg, rgba(3, 3, 6, 0.36) 0%, rgba(3, 3, 6, 0.17) 13%, rgba(3, 3, 6, 0.05) 28%, rgba(3, 3, 6, 0) 44%),
-                radial-gradient(ellipse 78% 84% at 55% 48%, rgba(4, 3, 7, 0) 0%, rgba(4, 3, 7, 0) 40%, rgba(4, 3, 7, 0.20) 64%, rgba(4, 3, 7, 0.46) 84%, rgba(4, 3, 7, 0.64) 100%);
+                linear-gradient(90deg, rgba(1, 2, 5, 0.88) 0%, rgba(1, 2, 6, 0.56) 11%, rgba(2, 3, 8, 0.22) 24%, rgba(2, 3, 8, 0) 42%),
+                linear-gradient(270deg, rgba(1, 2, 5, 0.80) 0%, rgba(1, 2, 6, 0.36) 10%, rgba(2, 3, 8, 0) 24%),
+                linear-gradient(180deg, rgba(1, 2, 5, 0.84) 0%, rgba(1, 2, 6, 0.38) 12%, rgba(2, 3, 8, 0) 26%, rgba(2, 3, 8, 0) 72%, rgba(1, 2, 6, 0.44) 87%, rgba(1, 1, 4, 0.90) 100%),
+                radial-gradient(ellipse 66% 72% at 55% 48%, rgba(2, 3, 8, 0) 0%, rgba(2, 3, 8, 0) 34%, rgba(2, 3, 9, 0.32) 56%, rgba(1, 2, 6, 0.74) 78%, rgba(1, 1, 4, 0.94) 93%, rgba(0, 1, 3, 0.98) 100%);
         }
+        /* 外圈纯黑深空星空粒子层（双层错峰闪烁，仅在屏幕边缘显现，使四周呈清晰灵动的深黑繁星） */
+        @keyframes mj-edge-twinkle-a {
+            0%, 100% { opacity: 0.96; }
+            50% { opacity: 0.52; }
+        }
+        @keyframes mj-edge-twinkle-b {
+            0%, 100% { opacity: 0.58; }
+            50% { opacity: 1.0; }
+        }
+        #mj-vignette::before,
+        #mj-vignette::after {
+            content: "";
+            position: absolute; inset: 0; pointer-events: none;
+            -webkit-mask-image: radial-gradient(ellipse 56% 62% at 55% 48%, transparent 0%, transparent 40%, rgba(0, 0, 0, 0.78) 74%, #000 100%);
+            mask-image: radial-gradient(ellipse 56% 62% at 55% 48%, transparent 0%, transparent 40%, rgba(0, 0, 0, 0.78) 74%, #000 100%);
+        }
+        /* 主星层：较亮星芒 + 柔和星晕，分布于四边与四角 */
+        #mj-vignette::before {
+            background-image:
+                radial-gradient(2.4px 2.4px at 5% 12%, rgba(255, 250, 236, 0.98), rgba(255, 215, 140, 0.35) 55%, transparent 100%),
+                radial-gradient(2.8px 2.8px at 13% 24%, rgba(225, 240, 255, 0.96), rgba(140, 200, 255, 0.32) 55%, transparent 100%),
+                radial-gradient(2.2px 2.2px at 3% 44%, rgba(255, 244, 216, 0.94), transparent 100%),
+                radial-gradient(3.0px 3.0px at 9% 66%, rgba(255, 238, 198, 0.96), rgba(255, 196, 100, 0.32) 55%, transparent 100%),
+                radial-gradient(2.5px 2.5px at 5% 86%, rgba(215, 234, 255, 0.95), rgba(130, 190, 255, 0.30) 55%, transparent 100%),
+                radial-gradient(2.6px 2.6px at 22% 92%, rgba(255, 248, 228, 0.94), transparent 100%),
+                radial-gradient(2.4px 2.4px at 28% 7%, rgba(232, 244, 255, 0.92), transparent 100%),
+                radial-gradient(2.6px 2.6px at 52% 4%, rgba(255, 244, 214, 0.94), transparent 100%),
+                radial-gradient(2.8px 2.8px at 84% 9%, rgba(255, 248, 224, 0.98), rgba(255, 210, 130, 0.34) 55%, transparent 100%),
+                radial-gradient(2.4px 2.4px at 95% 22%, rgba(220, 238, 255, 0.95), transparent 100%),
+                radial-gradient(2.8px 2.8px at 96% 52%, rgba(255, 242, 212, 0.96), rgba(255, 200, 115, 0.30) 55%, transparent 100%),
+                radial-gradient(2.5px 2.5px at 91% 78%, rgba(225, 240, 255, 0.95), transparent 100%),
+                radial-gradient(2.8px 2.8px at 86% 93%, rgba(255, 246, 220, 0.96), rgba(255, 205, 120, 0.32) 55%, transparent 100%),
+                radial-gradient(2.2px 2.2px at 62% 95%, rgba(224, 238, 255, 0.90), transparent 100%);
+            animation: mj-edge-twinkle-a 5.4s ease-in-out infinite;
+        }
+        /* 细碎星尘层：高密度 24 颗中小星点，与主星层错峰呼吸 */
+        #mj-vignette::after {
+            background-image:
+                radial-gradient(1.5px 1.5px at 2% 6%, rgba(255, 252, 242, 0.90), transparent),
+                radial-gradient(1.6px 1.6px at 9% 19%, rgba(215, 234, 255, 0.86), transparent),
+                radial-gradient(1.4px 1.4px at 17% 11%, rgba(255, 244, 220, 0.84), transparent),
+                radial-gradient(1.8px 1.8px at 6% 33%, rgba(255, 248, 230, 0.90), transparent),
+                radial-gradient(1.5px 1.5px at 12% 52%, rgba(220, 236, 255, 0.82), transparent),
+                radial-gradient(1.7px 1.7px at 3% 59%, rgba(255, 242, 214, 0.88), transparent),
+                radial-gradient(1.6px 1.6px at 15% 76%, rgba(224, 238, 255, 0.86), transparent),
+                radial-gradient(1.8px 1.8px at 8% 93%, rgba(255, 248, 228, 0.92), transparent),
+                radial-gradient(1.5px 1.5px at 19% 84%, rgba(255, 238, 206, 0.82), transparent),
+                radial-gradient(1.6px 1.6px at 34% 94%, rgba(220, 236, 255, 0.86), transparent),
+                radial-gradient(1.4px 1.4px at 48% 96%, rgba(255, 246, 224, 0.82), transparent),
+                radial-gradient(1.7px 1.7px at 74% 93%, rgba(255, 244, 216, 0.88), transparent),
+                radial-gradient(1.5px 1.5px at 94% 87%, rgba(224, 238, 255, 0.88), transparent),
+                radial-gradient(1.8px 1.8px at 97% 66%, rgba(255, 248, 230, 0.90), transparent),
+                radial-gradient(1.5px 1.5px at 92% 38%, rgba(220, 236, 255, 0.84), transparent),
+                radial-gradient(1.7px 1.7px at 97% 14%, rgba(255, 245, 222, 0.90), transparent),
+                radial-gradient(1.6px 1.6px at 90% 5%, rgba(220, 238, 255, 0.88), transparent),
+                radial-gradient(1.5px 1.5px at 75% 4%, rgba(255, 246, 224, 0.84), transparent),
+                radial-gradient(1.6px 1.6px at 64% 8%, rgba(224, 238, 255, 0.82), transparent),
+                radial-gradient(1.5px 1.5px at 39% 6%, rgba(255, 244, 218, 0.84), transparent),
+                radial-gradient(1.7px 1.7px at 21% 4%, rgba(225, 240, 255, 0.88), transparent),
+                radial-gradient(1.5px 1.5px at 87% 62%, rgba(255, 242, 214, 0.80), transparent),
+                radial-gradient(1.6px 1.6px at 14% 41%, rgba(255, 248, 232, 0.82), transparent),
+                radial-gradient(1.4px 1.4px at 88% 28%, rgba(220, 236, 255, 0.80), transparent);
+            animation: mj-edge-twinkle-b 7.2s ease-in-out infinite;
+        }
+        html.mj-fullscreen-app #mj-vignette::before,
+        html.mj-fullscreen-app #mj-vignette::after { animation-play-state: paused; }
         body.mj-exiting #mj-vignette { transition: opacity 0.2s ease-out; opacity: 0 !important; }
 
         /* 自定义滑块 */
@@ -130,7 +216,7 @@
             <div class="flex items-center justify-between pb-3 mb-3 border-b border-white/10">
                 <div class="flex items-center gap-2">
                     <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"></span>
-                    <span class="font-medium tracking-wide text-white/95">秘境星仪控制台</span>
+                    <span class="mj-brand-title text-white/95">秘境星仪控制台</span>
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="text-[11px] text-white/45">拖拽旋转 · 滚轮缩放</span>
@@ -248,12 +334,24 @@
             </div>
 
             <!-- 神秘能量强度滑块 -->
-            <div class="mb-2.5">
-                <div class="flex items-center justify-between text-xs mb-1">
+            <div class="mb-2">
+                <div class="flex items-center justify-between text-xs mb-0.5">
                     <span class="text-white/60">神秘能量强度</span>
                     <span id="arcane-value" class="font-mono text-white/90">1.00</span>
                 </div>
                 <input id="arcane-slider" type="range" min="0" max="1.6" step="0.05" value="1.0">
+            </div>
+
+            <!-- 星仪氛围配乐与钟表擒纵音效 -->
+            <div class="flex items-center gap-1.5 mb-2" id="bgm-bar">
+                <button id="btn-bgm" type="button" style="width: 82px;" class="mj-toggle-btn flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl border border-white/10 bg-white/5 text-[11px] font-medium transition hover:bg-white/15 shrink-0 whitespace-nowrap" aria-pressed="false" title="开启/关闭内置主题配乐">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19a2 2 0 11-4 0 2 2 0 014 0zm12-3a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                    <span id="text-bgm">星仪配乐</span>
+                </button>
+                <button id="btn-bgm-tick" type="button" style="width: 42px;" class="mj-toggle-btn active flex items-center justify-center px-1.5 py-1.5 rounded-xl border border-white/10 bg-white/5 text-[11px] font-medium transition hover:bg-white/15 shrink-0 whitespace-nowrap" aria-pressed="true" title="开关机械钟表擒纵滴答声">滴答</button>
+                <input id="bgm-volume-slider" type="range" min="0" max="1" step="0.02" value="0.45" title="主题配乐音量" class="flex-1 min-w-0">
             </div>
 
             <!-- 操作按钮组 (4 键均衡排布) -->
@@ -482,7 +580,21 @@
             uiVisible: true,
             lowPower: true,          // 低占用模式（前台全屏应用时自动暂停渲染）
             hostFullscreen: false,   // 宿主检测到的前台全屏应用状态
-            suspended: false         // 当前渲染循环是否处于自动暂停中
+            suspended: false,        // 当前渲染循环是否处于自动暂停中
+            audioReactive: true,     // 音频律动联动（Wallpaper Engine 频谱或内置 BGM 频谱）
+            audioSensitivity: 1.0    // 音频律动灵敏度
+        };
+
+        // 双源音频律动状态（优先 Wallpaper Engine 系统音频频谱，其次内置 BGM AnalyserNode）
+        const audioState = {
+            weActive: false,
+            weLastAt: 0,
+            weBass: 0,
+            weMid: 0,
+            weHigh: 0,
+            bass: 0,
+            mid: 0,
+            high: 0
         };
 
         let scene, camera, renderer, controls;
@@ -509,6 +621,10 @@
         // 发丝星轨与游走星辰节点
         let filigreeGroup, filigreeOrbits = [], filigreeLineMaterials = [], filigreeNodeMaterials = [];
 
+        // 精密钟表机芯与啮合齿轮组件
+        let clockworkGroup, clockworkGears = [], clockworkMaterials = [];
+        let clockDialMat = null, clockHands = null, ringPinions = [];
+
         // 圆环与科幻/神秘构件对象
         let ringsGroup, ringItems = [], orbitalBuoys = [];
         let ringHoloMaterials = [], ringPulseUniforms = [];
@@ -525,10 +641,10 @@
             },
             awakened: {
                 name: '圣物觉醒',
-                speed: 1.2,
-                bloomStrength: 0.56,
-                bgDensity: 1.20,
-                arcaneIntensity: 1.35
+                speed: 1.15,
+                bloomStrength: 0.36,
+                bgDensity: 1.05,
+                arcaneIntensity: 1.02
             },
             minimal: {
                 name: '极简低扰',
@@ -849,9 +965,12 @@
                 depthWrite: false,
                 vertexShader: `
                     varying vec3 vWorldDir;
+                    varying vec4 vClipPos;
                     void main() {
                         vWorldDir = normalize(position);
-                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                        vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                        vClipPos = clipPos;
+                        gl_Position = clipPos;
                     }
                 `,
                 fragmentShader: `
@@ -865,6 +984,7 @@
                     uniform float uArcane;
                     uniform vec2 uParallax;
                     varying vec3 vWorldDir;
+                    varying vec4 vClipPos;
 
                     // 硬件双线性查表 3D 值噪声（1 次纹理采样替代 8 次 3D 哈希 + 7 次 mix）
                     float noise(vec3 x) {
@@ -921,9 +1041,17 @@
                         float mistBand = exp(-abs(dir.y - 0.08 - n2 * 0.16) * 4.2);
                         col += mix(uColorHigh, uAuroraColor, 0.35) * mist * (0.07 + mistBand * 0.11) * uDensity;
 
+                        // 屏幕空间边缘深空压暗：仅衰减星云雾气与底色，保留 3D 星辰层在边缘清晰闪烁
+                        vec2 screenUv = (vClipPos.xy / max(vClipPos.w, 0.0001)) * 0.5 + 0.5;
+                        vec2 centered = (screenUv - vec2(0.55, 0.52)) * vec2(1.48, 1.42);
+                        float edgeDist = length(centered);
+                        float nebulaKeep = 1.0 - smoothstep(0.26, 0.86, edgeDist);
+                        vec3 voidBlack = vec3(0.002, 0.003, 0.008);
+                        col = mix(voidBlack, col, nebulaKeep * nebulaKeep);
+
                         // 极微弱胶片颗粒，消除深色渐变色带
                         float grain = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.014;
-                        col += grain;
+                        col += grain * (0.25 + 0.75 * nebulaKeep);
 
                         gl_FragColor = vec4(max(col, 0.0), 1.0);
                     }
@@ -2668,6 +2796,332 @@
             themePulseMesh = new THREE.Mesh(pulseShellGeo, pulseShellMat);
             themePulseMesh.visible = false;
             centralGroup.add(themePulseMesh);
+
+            // 挂载精密机械钟表与陀飞轮齿轮机芯
+            buildClockworkAssembly(theme);
+        }
+
+        /**
+         * 生成精密倒角钟表齿轮 3D 几何体（带轮齿、镂空辐条与中心轴孔）
+         */
+        function createClockGearGeometry(innerR, outerR, teethCount, toothDepth, thickness, spokeCount = 6) {
+            const shape = new THREE.Shape();
+            const rootR = outerR - toothDepth;
+            const step = (Math.PI * 2) / teethCount;
+            for (let i = 0; i < teethCount; i++) {
+                const a0 = i * step;
+                const a1 = a0 + step * 0.18;
+                const a2 = a0 + step * 0.30;
+                const a3 = a0 + step * 0.56;
+                const a4 = a0 + step * 0.68;
+                const p0x = Math.cos(a0) * rootR, p0y = Math.sin(a0) * rootR;
+                if (i === 0) shape.moveTo(p0x, p0y);
+                else shape.lineTo(p0x, p0y);
+                shape.lineTo(Math.cos(a1) * rootR, Math.sin(a1) * rootR);
+                shape.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+                shape.lineTo(Math.cos(a3) * outerR, Math.sin(a3) * outerR);
+                shape.lineTo(Math.cos(a4) * rootR, Math.sin(a4) * rootR);
+            }
+            shape.closePath();
+
+            // 镂空扇形辐条孔或单一大内孔
+            if (spokeCount > 0 && (rootR - innerR) > 0.16) {
+                const cutoutOuter = rootR - 0.055;
+                const cutoutInner = innerR + 0.055;
+                const sector = (Math.PI * 2) / spokeCount;
+                const padAngle = Math.min(0.14, sector * 0.18);
+                for (let s = 0; s < spokeCount; s++) {
+                    const sa0 = s * sector + padAngle;
+                    const sa1 = (s + 1) * sector - padAngle;
+                    if (sa1 <= sa0 + 0.05) continue;
+                    const hole = new THREE.Path();
+                    const segs = 10;
+                    for (let k = 0; k <= segs; k++) {
+                        const a = sa0 + (sa1 - sa0) * (k / segs);
+                        const x = Math.cos(a) * cutoutOuter, y = Math.sin(a) * cutoutOuter;
+                        if (k === 0) hole.moveTo(x, y);
+                        else hole.lineTo(x, y);
+                    }
+                    for (let k = segs; k >= 0; k--) {
+                        const a = sa0 + (sa1 - sa0) * (k / segs);
+                        hole.lineTo(Math.cos(a) * cutoutInner, Math.sin(a) * cutoutInner);
+                    }
+                    hole.closePath();
+                    shape.holes.push(hole);
+                }
+            }
+            // 中心通孔（避开核心球体或中心轴承）
+            if (innerR > 0.02) {
+                const centerHole = new THREE.Path();
+                centerHole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+                shape.holes.push(centerHole);
+            }
+
+            const geo = new THREE.ExtrudeGeometry(shape, {
+                depth: thickness,
+                bevelEnabled: true,
+                bevelThickness: Math.min(0.008, thickness * 0.28),
+                bevelSize: Math.min(0.007, toothDepth * 0.14),
+                bevelSegments: 2,
+                curveSegments: 10
+            });
+            geo.translate(0, 0, -thickness * 0.5);
+            return geo;
+        }
+
+        /**
+         * 生成高精细罗马数字天文钟表刻度盘贴图（加粗时标与铁轨刻度，镂空内圈透出核心球体）
+         */
+        function createRomanDialTexture() {
+            const size = 1024;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const c = canvas.getContext('2d');
+            const cx = size * 0.5, cy = size * 0.5;
+
+            c.clearRect(0, 0, size, size);
+
+            // 微透暗金表盘底环（提升罗马数字在星云前的对比度）
+            c.save();
+            c.beginPath();
+            c.arc(cx, cy, 488, 0, Math.PI * 2);
+            c.arc(cx, cy, 356, 0, Math.PI * 2, true);
+            c.fillStyle = 'rgba(255, 255, 255, 0.06)';
+            c.fill();
+            c.restore();
+
+            // 外/内双层精密表盘轨线
+            c.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+            c.lineWidth = 4.2;
+            c.beginPath(); c.arc(cx, cy, 488, 0, Math.PI * 2); c.stroke();
+            c.lineWidth = 2.2;
+            c.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+            c.beginPath(); c.arc(cx, cy, 466, 0, Math.PI * 2); c.stroke();
+            c.beginPath(); c.arc(cx, cy, 370, 0, Math.PI * 2); c.stroke();
+            c.lineWidth = 3.2;
+            c.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+            c.beginPath(); c.arc(cx, cy, 356, 0, Math.PI * 2); c.stroke();
+
+            // 60 格精密铁轨式分针刻度（整点加粗加长）
+            for (let i = 0; i < 60; i++) {
+                const ang = (i / 60) * Math.PI * 2 - Math.PI / 2;
+                const isQuarter = i % 15 === 0;
+                const isHour = i % 5 === 0;
+                const r1 = isQuarter ? 454 : (isHour ? 460 : 468);
+                const r2 = 486;
+                c.strokeStyle = isHour ? 'rgba(255, 255, 255, 0.98)' : 'rgba(255, 255, 255, 0.56)';
+                c.lineWidth = isQuarter ? 6.5 : (isHour ? 4.8 : 2.1);
+                c.beginPath();
+                c.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+                c.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+                c.stroke();
+            }
+
+            // 12 宫大号罗马数字时标（带微光描边，确保桌面远距清晰可辨）
+            const numerals = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+            c.fillStyle = 'rgba(255, 255, 255, 0.98)';
+            c.shadowColor = 'rgba(255, 255, 255, 0.55)';
+            c.shadowBlur = 10;
+            c.font = '700 56px Georgia, "Times New Roman", serif';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            for (let h = 0; h < 12; h++) {
+                const ang = (h / 12) * Math.PI * 2 - Math.PI / 2;
+                c.save();
+                c.translate(cx + Math.cos(ang) * 416, cy + Math.sin(ang) * 416);
+                c.rotate(ang + Math.PI / 2);
+                c.fillText(numerals[h], 0, 0);
+                c.restore();
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+            return tex;
+        }
+
+        /**
+         * 构建中心陀飞轮机械钟表与大型啮合齿轮机芯（表盘/三针位于核心前方，绝不被球体遮挡）
+         */
+        function buildClockworkAssembly(theme) {
+            clockworkGroup = new THREE.Group();
+            centralGroup.add(clockworkGroup);
+            clockworkGears = [];
+            clockworkMaterials = [];
+
+            const brassMat = new THREE.MeshPhysicalMaterial({
+                color: new THREE.Color(theme.bandColor),
+                metalness: 0.96,
+                roughness: 0.18,
+                clearcoat: 0.62,
+                clearcoatRoughness: 0.12,
+                envMapIntensity: 1.65
+            });
+            const accentGearMat = new THREE.MeshPhysicalMaterial({
+                color: new THREE.Color(theme.arcaneColor),
+                emissive: new THREE.Color(theme.arcaneColor),
+                emissiveIntensity: 0.34,
+                metalness: 0.90,
+                roughness: 0.22,
+                clearcoat: 0.50,
+                envMapIntensity: 1.55
+            });
+            const jewelMat = new THREE.MeshBasicMaterial({
+                color: new THREE.Color(theme.arcaneSecondary)
+            });
+            clockworkMaterials.push(
+                { mat: brassMat, kind: 'brass' },
+                { mat: accentGearMat, kind: 'accent' },
+                { mat: jewelMat, kind: 'jewel' }
+            );
+
+            // 1. 赤道主擒纵大齿盘（32 粗齿，强机械剪影环绕核心球体）
+            const mainGearGeo = createClockGearGeometry(SPHERE_RADIUS * 1.06, SPHERE_RADIUS * 1.38, 32, 0.115, 0.062, 0);
+            const mainGear = new THREE.Mesh(mainGearGeo, brassMat);
+            mainGear.rotation.x = Math.PI / 2;
+            clockworkGroup.add(mainGear);
+            clockworkGears.push({ mesh: mainGear, axis: 'z', speed: 0.24 });
+
+            // 2. 面向默认观察视角的天文钟表主表盘框架（完整包络核心球体，内径 > SPHERE_RADIUS）
+            const dialHolder = new THREE.Group();
+            dialHolder.rotation.set(-0.30, 0.0, 0);
+            clockworkGroup.add(dialHolder);
+
+            const bezelOuterR = 2.06;
+            const bezelInnerR = 1.50;
+
+            // 3D 鎏金表圈外环 / 内环与 12 枚立体金属时标
+            const outerBezel = new THREE.Mesh(new THREE.TorusGeometry(bezelOuterR, 0.042, 14, 96), brassMat);
+            const innerBezel = new THREE.Mesh(new THREE.TorusGeometry(bezelInnerR, 0.028, 12, 96), brassMat);
+            dialHolder.add(outerBezel, innerBezel);
+
+            const batonGeo = new THREE.BoxGeometry(0.036, 0.13, 0.048);
+            const cardinalGeo = new THREE.OctahedronGeometry(0.068, 0);
+            for (let h = 0; h < 12; h++) {
+                const ang = (h / 12) * Math.PI * 2;
+                const isCardinal = h % 3 === 0;
+                const marker = new THREE.Mesh(isCardinal ? cardinalGeo : batonGeo, isCardinal ? jewelMat : brassMat);
+                const mr = bezelOuterR - 0.02;
+                marker.position.set(Math.sin(ang) * mr, Math.cos(ang) * mr, 0.03);
+                if (!isCardinal) marker.rotation.z = -ang;
+                else marker.scale.set(0.85, 1.35, 0.55);
+                dialHolder.add(marker);
+            }
+
+            // 高精细罗马数字与铁轨刻度盘（位于表圈内，中心镂空透出核心球体）
+            const dialTex = createRomanDialTexture();
+            clockDialMat = new THREE.MeshBasicMaterial({
+                map: dialTex,
+                color: new THREE.Color(theme.arcaneSecondary),
+                transparent: true,
+                opacity: 0.90,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                side: THREE.DoubleSide
+            });
+            const dialPlane = new THREE.Mesh(new THREE.PlaneGeometry(bezelOuterR * 2.04, bezelOuterR * 2.04), clockDialMat);
+            dialPlane.position.z = 0.035;
+            dialHolder.add(dialPlane);
+
+            // 3. 大型镂空啮合齿轮机芯组（直接布置于表盘平面前后，真实齿距咬合并反比啮合转动）
+            const hubGeo = new THREE.CylinderGeometry(0.095, 0.105, 0.09, 16);
+            hubGeo.rotateX(Math.PI / 2);
+            const jewelGeo = new THREE.SphereGeometry(0.056, 12, 12);
+
+            const gearTrain = [
+                // 右上啮合双联轮（大轮 24 齿 + 副轮 14 齿）
+                { inner: 0.16, outer: 0.86, teeth: 24, depth: 0.098, thick: 0.054, spokes: 6, pos: [1.34, 1.02, -0.18], speed: 0.38, useAccent: false },
+                { inner: 0.11, outer: 0.52, teeth: 14, depth: 0.088, thick: 0.052, spokes: 5, pos: [1.92, -0.14, -0.18], speed: -0.38 * (24 / 14), useAccent: true },
+                // 左下啮合双联轮（大轮 22 齿 + 副轮 14 齿）
+                { inner: 0.15, outer: 0.80, teeth: 22, depth: 0.095, thick: 0.054, spokes: 5, pos: [-1.36, -0.96, -0.18], speed: -0.42, useAccent: false },
+                { inner: 0.11, outer: 0.50, teeth: 14, depth: 0.085, thick: 0.052, spokes: 4, pos: [-1.88, 0.18, -0.18], speed: 0.42 * (22 / 14), useAccent: true },
+                // 左上 / 右下装饰驱动齿盘（略微错层增强立体机械纵深）
+                { inner: 0.12, outer: 0.62, teeth: 18, depth: 0.088, thick: 0.048, spokes: 5, pos: [-1.18, 1.24, 0.14], speed: 0.52, useAccent: false },
+                { inner: 0.12, outer: 0.58, teeth: 16, depth: 0.086, thick: 0.048, spokes: 5, pos: [1.22, -1.20, 0.14], speed: -0.58, useAccent: true }
+            ];
+
+            gearTrain.forEach((g) => {
+                const holder = new THREE.Group();
+                holder.position.set(g.pos[0], g.pos[1], g.pos[2]);
+                const gMesh = new THREE.Mesh(
+                    createClockGearGeometry(g.inner, g.outer, g.teeth, g.depth, g.thick, g.spokes),
+                    g.useAccent ? accentGearMat : brassMat
+                );
+                const hub = new THREE.Mesh(hubGeo, brassMat);
+                const jewel = new THREE.Mesh(jewelGeo, jewelMat);
+                jewel.position.z = 0.032;
+                gMesh.add(hub);
+                gMesh.add(jewel);
+                holder.add(gMesh);
+                dialHolder.add(holder);
+                clockworkGears.push({ mesh: gMesh, axis: 'z', speed: g.speed, oscillate: false });
+            });
+
+            // 4. 6 点钟方向陀飞轮往复摆轮（高频律动摆动，经典高级机械表特征）
+            const balanceHolder = new THREE.Group();
+            balanceHolder.position.set(0, -1.66, 0.18);
+            const balanceWheel = new THREE.Group();
+            const balRim = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.026, 10, 48), brassMat);
+            const balHair = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.011, 8, 36), accentGearMat);
+            const balBar1 = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.032, 0.022), brassMat);
+            const balBar2 = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.74, 0.022), brassMat);
+            const balJewel = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 12), jewelMat);
+            balanceWheel.add(balRim, balHair, balBar1, balBar2, balJewel);
+            balanceHolder.add(balanceWheel);
+            dialHolder.add(balanceHolder);
+            clockworkGears.push({ mesh: balanceWheel, axis: 'z', speed: 5.6, oscillate: true, amp: 0.72 });
+
+            // 5. 前置弧形陀飞轮表桥（优雅跨越核心球体前方，承托表针中轴）
+            const handsZ = SPHERE_RADIUS + 0.18;
+            const bridgeCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(-bezelInnerR, 0, 0.02),
+                new THREE.Vector3(-0.78, 0, handsZ - 0.06),
+                new THREE.Vector3(0, 0, handsZ - 0.04),
+                new THREE.Vector3(0.78, 0, handsZ - 0.06),
+                new THREE.Vector3(bezelInnerR, 0, 0.02)
+            ]);
+            const bridgeMesh = new THREE.Mesh(new THREE.TubeGeometry(bridgeCurve, 32, 0.024, 10, false), brassMat);
+            dialHolder.add(bridgeMesh);
+
+            // 6. 实时走时三针（位于核心球体正前方 handsZ，100% 清晰可见，宝玑镂空月形针造型）
+            const handsPivot = new THREE.Group();
+            handsPivot.position.z = handsZ;
+
+            const makeClockHand = (len, width, tail, mat, zOff, ringRatio, hasTailRing) => {
+                const grp = new THREE.Group();
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(width, len + tail, 0.022), mat);
+                blade.position.set(0, (len - tail) * 0.5, zOff);
+                grp.add(blade);
+                if (ringRatio > 0) {
+                    const moonRing = new THREE.Mesh(new THREE.TorusGeometry(width * 1.45, width * 0.34, 10, 24), mat);
+                    moonRing.position.set(0, len * ringRatio, zOff);
+                    grp.add(moonRing);
+                }
+                const tip = new THREE.Mesh(new THREE.OctahedronGeometry(width * 1.1, 0), jewelMat);
+                tip.scale.set(0.75, 2.2, 0.45);
+                tip.position.set(0, len, zOff);
+                grp.add(tip);
+                if (hasTailRing) {
+                    const tailRing = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.015, 8, 20), mat);
+                    tailRing.position.set(0, -tail, zOff);
+                    grp.add(tailRing);
+                }
+                return grp;
+            };
+
+            const hourHand = makeClockHand(1.18, 0.068, 0.24, brassMat, 0.00, 0.72, false);
+            const minuteHand = makeClockHand(1.66, 0.046, 0.30, brassMat, 0.032, 0.78, false);
+            const secondHand = makeClockHand(1.88, 0.020, 0.44, accentGearMat, 0.062, 0, true);
+
+            const centerCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.125, 0.11, 20), brassMat);
+            centerCollar.rotation.x = Math.PI / 2;
+            const centerCap = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 14), jewelMat);
+            centerCap.position.z = 0.072;
+
+            handsPivot.add(hourHand, minuteHand, secondHand, centerCollar, centerCap);
+            dialHolder.add(handsPivot);
+            clockHands = { hour: hourHand, minute: minuteHand, second: secondHand };
         }
 
         /**
@@ -2803,6 +3257,7 @@
             }
             ringItems = [];
             orbitalBuoys = [];
+            ringPinions = [];
             ringPulseUniforms = [];
             // 保留极轴相关的全息材质，清理旧圆环的全息材质
             ringHoloMaterials = ringHoloMaterials.slice(0, 4);
@@ -2810,9 +3265,9 @@
             ringsGroup.scale.setScalar(layout.outerScale);
 
             const theme = THEMES[state.themeKey];
-            const gap = 0.22;
-            // 球体含极轴悬浮晶锥的最大半径约 1.56，留足安全间隙
-            let prevOuter3D = SPHERE_RADIUS + 0.30;
+            const gap = 0.24;
+            // 为中心天文钟表表盘与大型啮合齿轮机芯（外接半径 ~2.12）留足安全间隙，绝不穿插
+            let prevOuter3D = SPHERE_RADIUS + 0.86;
 
             const specs = [
                 { width: 0.34, thickness: 0.11, profile: 0 },
@@ -2875,6 +3330,43 @@
 
                 const ringMesh = new THREE.Mesh(ringGeo, ringMat);
                 spinGroup.add(ringMesh);
+
+                // 钟表精密外齿圈（加厚加高立体轮齿，所有主环呈现鲜明的机械齿轮剪影）
+                if (i % 2 === 0 || i === 1) {
+                    const teeth = Math.max(24, Math.min(64, Math.round(rOuter * 10.5)));
+                    const toothH = 0.115;
+                    const gearRimGeo = createClockGearGeometry(rOuter - 0.055, rOuter + toothH, teeth, toothH, thickness * 0.68, 0);
+                    const gearRimMat = new THREE.MeshPhysicalMaterial({
+                        color: palette.accent,
+                        metalness: 0.96,
+                        roughness: 0.18,
+                        clearcoat: 0.58,
+                        envMapIntensity: 1.56
+                    });
+                    const gearRim = new THREE.Mesh(gearRimGeo, gearRimMat);
+                    gearRim.rotation.x = Math.PI / 2;
+                    spinGroup.add(gearRim);
+                } else {
+                    // 奇数环在对称位置搭载双联自转微型卫星齿轮
+                    const pinionGeo = createClockGearGeometry(0.055, 0.25, 12, 0.058, thickness * 0.62, 4);
+                    const pinionMat = new THREE.MeshPhysicalMaterial({
+                        color: palette.accent,
+                        metalness: 0.96,
+                        roughness: 0.18,
+                        clearcoat: 0.55,
+                        envMapIntensity: 1.55
+                    });
+                    for (let pIdx = 0; pIdx < 2; pIdx++) {
+                        const pAng = pIdx * Math.PI + i * 0.8 + Math.PI * 0.5;
+                        const pHolder = new THREE.Group();
+                        pHolder.position.set(Math.cos(pAng) * (rOuter + 0.04), 0, Math.sin(pAng) * (rOuter + 0.04));
+                        const pinion = new THREE.Mesh(pinionGeo, pinionMat);
+                        pinion.rotation.x = Math.PI / 2;
+                        pHolder.add(pinion);
+                        spinGroup.add(pHolder);
+                        ringPinions.push({ mesh: pinion, speed: (pIdx === 0 ? 1 : -1) * (1.25 + i * 0.15) });
+                    }
+                }
 
                 // 同平面全息符文 / 科幻 HUD 投影光环
                 let holoMat = null;
@@ -3177,6 +3669,24 @@
                 lerpInto(fresnelMesh.material.uniforms.uColor.value, 'fresnelColor');
                 lerpInto(fresnelMesh.material.uniforms.uColor2.value, 'fresnelAccent');
             }
+            if (clockworkMaterials.length) {
+                const cBrass = _lerpColor.copy(f.bandColor).lerp(t.bandColor, e);
+                for (let i = 0; i < clockworkMaterials.length; i++) {
+                    const cm = clockworkMaterials[i];
+                    if (cm.kind === 'brass') cm.mat.color.copy(cBrass);
+                }
+                const cAcc = _lerpColor.copy(f.arcaneColor).lerp(t.arcaneColor, e);
+                for (let i = 0; i < clockworkMaterials.length; i++) {
+                    const cm = clockworkMaterials[i];
+                    if (cm.kind === 'accent') { cm.mat.color.copy(cAcc); cm.mat.emissive.copy(cAcc); }
+                }
+                const cJewel = _lerpColor.copy(f.arcaneSecondary).lerp(t.arcaneSecondary, e);
+                for (let i = 0; i < clockworkMaterials.length; i++) {
+                    const cm = clockworkMaterials[i];
+                    if (cm.kind === 'jewel') cm.mat.color.copy(cJewel);
+                }
+                if (clockDialMat) clockDialMat.color.copy(cJewel);
+            }
         }
 
         function updateThemeTransition(delta) {
@@ -3214,6 +3724,9 @@
             const theme = THEMES[themeKey];
             if (!theme) return;
             state.themeKey = themeKey;
+            if (window.__MJ_BGM__ && typeof window.__MJ_BGM__.setTheme === 'function') {
+                window.__MJ_BGM__.setTheme(themeKey);
+            }
 
             // 记录当前颜色作为起点，在动画循环中做 0.82s 三次缓出丝滑过渡
             themeTransition.from = {
@@ -3538,11 +4051,17 @@
             // 低占用 / 页面不可见时彻底休眠，等待事件或 DOM 状态变化唤醒
             if (shouldSuspendRendering()) {
                 state.suspended = true;
+                if (window.__MJ_BGM__ && typeof window.__MJ_BGM__.setSuspended === 'function') {
+                    window.__MJ_BGM__.setSuspended(true);
+                }
                 return;
             }
             _rafId = requestAnimationFrame(animate);
             if (state.suspended) {
                 state.suspended = false;
+                if (window.__MJ_BGM__ && typeof window.__MJ_BGM__.setSuspended === 'function') {
+                    window.__MJ_BGM__.setSuspended(false);
+                }
                 resetRenderBaseline();
             }
 
@@ -3615,9 +4134,62 @@
                     foreDustSystem.rotation.x += step * 0.008;
                 }
 
-                // 中心球体自转 + 发光脉络呼吸脉冲
-                sphereMesh.rotation.y += step * 0.13;
-                sphereMat.emissiveIntensity = SPHERE_EMISSIVE_BASE + Math.sin(animTime * 1.45) * 0.24;
+                // 实时音频律动采样（Wallpaper Engine 系统音频优先，其次内置 BGM 合成器频谱）
+                let rawBass = 0, rawMid = 0, rawHigh = 0;
+                if (state.audioReactive) {
+                    if (audioState.weActive && (__mjNow - audioState.weLastAt) < 1200) {
+                        rawBass = audioState.weBass;
+                        rawMid = audioState.weMid;
+                        rawHigh = audioState.weHigh;
+                    } else if (window.__MJ_BGM__ && typeof window.__MJ_BGM__.getAudioLevel === 'function') {
+                        const lv = window.__MJ_BGM__.getAudioLevel();
+                        rawBass = lv.bass;
+                        rawMid = lv.mid;
+                        rawHigh = lv.high;
+                    }
+                    const sens = state.audioSensitivity;
+                    rawBass = Math.min(1.5, rawBass * sens);
+                    rawMid = Math.min(1.5, rawMid * sens);
+                    rawHigh = Math.min(1.5, rawHigh * sens);
+                }
+                const aLerp = Math.min(1, delta * 9.5);
+                audioState.bass += (rawBass - audioState.bass) * aLerp;
+                audioState.mid += (rawMid - audioState.mid) * aLerp;
+                audioState.high += (rawHigh - audioState.high) * aLerp;
+
+                // 中心球体自转 + 发光脉络呼吸脉冲（叠加音频低频律动）
+                sphereMesh.rotation.y += step * (0.13 + audioState.mid * 0.22);
+                sphereMat.emissiveIntensity = SPHERE_EMISSIVE_BASE + Math.sin(animTime * 1.45) * 0.24 + audioState.bass * 0.65;
+                if (centralGroup) {
+                    const pulseScale = 1.0 + audioState.bass * 0.036;
+                    centralGroup.scale.setScalar(pulseScale);
+                }
+                if (bloomPass) {
+                    bloomPass.strength = Math.min(0.58, state.bloomStrength + audioState.bass * 0.12);
+                }
+
+                // 钟表啮合齿轮组自转、陀飞轮往复摆轮与实时系统走时三针（叠加音频中频加速）
+                const gearBoost = 1.0 + audioState.mid * 1.35 + audioState.high * 0.55;
+                for (let g = 0; g < clockworkGears.length; g++) {
+                    const cg = clockworkGears[g];
+                    if (cg.oscillate) {
+                        cg.mesh.rotation[cg.axis] = Math.sin(animTime * cg.speed) * ((cg.amp || 0.72) + audioState.high * 0.22);
+                    } else {
+                        cg.mesh.rotation[cg.axis] += cg.speed * step * gearBoost;
+                    }
+                }
+                for (let p = 0; p < ringPinions.length; p++) {
+                    ringPinions[p].mesh.rotation.z += ringPinions[p].speed * step * gearBoost;
+                }
+                if (clockHands) {
+                    const now = new Date();
+                    const sec = now.getSeconds() + now.getMilliseconds() / 1000;
+                    const min = now.getMinutes() + sec / 60;
+                    const hr = (now.getHours() % 12) + min / 60;
+                    clockHands.second.rotation.z = -(sec / 60) * Math.PI * 2;
+                    clockHands.minute.rotation.z = -(min / 60) * Math.PI * 2;
+                    clockHands.hour.rotation.z = -(hr / 12) * Math.PI * 2;
+                }
 
                 // 圆环独立自转、缓慢 3D 进动与长周期金刻度/全息光环呼吸
                 for (let i = 0; i < ringItems.length; i++) {
@@ -4085,6 +4657,175 @@
         initUpdateUi();
 
         // ============================================================
+        // 12.6 内置星仪氛围配乐 + Wallpaper Engine 原生属性与音频律动适配
+        // ============================================================
+        let _sceneReadyForWe = false;
+        let _pendingWeProps = null;
+
+        function applyWeUserProperties(props) {
+            if (!props || typeof props !== 'object') return;
+            if (!_sceneReadyForWe) {
+                _pendingWeProps = Object.assign(_pendingWeProps || {}, props);
+                return;
+            }
+            if (props.theme && props.theme.value && THEMES[props.theme.value]) {
+                applyTheme(props.theme.value);
+            }
+            if (props.vibepreset && props.vibepreset.value && props.vibepreset.value !== 'custom') {
+                applyVibePreset(props.vibepreset.value);
+            }
+            if (props.ringcount && typeof props.ringcount.value === 'number') {
+                const rc = Math.max(3, Math.min(8, Math.round(props.ringcount.value)));
+                if (rc !== state.ringCount) {
+                    state.ringCount = rc;
+                    buildRings(rc);
+                }
+            }
+            if (props.speed && typeof props.speed.value === 'number') {
+                state.speed = Math.max(0, Math.min(2.5, props.speed.value / 100));
+            }
+            if (props.bloom && typeof props.bloom.value === 'number') {
+                state.bloomStrength = Math.max(0, Math.min(1.2, props.bloom.value / 100));
+                if (bloomPass) bloomPass.strength = state.bloomStrength;
+            }
+            if (props.bgdensity && typeof props.bgdensity.value === 'number') {
+                applyBgDensity(Math.max(0.1, Math.min(1.8, props.bgdensity.value / 100)));
+            }
+            if (props.arcane && typeof props.arcane.value === 'number') {
+                applyArcaneIntensity(Math.max(0, Math.min(1.8, props.arcane.value / 100)));
+            }
+            if (props.audioreactive && typeof props.audioreactive.value === 'boolean') {
+                state.audioReactive = props.audioreactive.value;
+            }
+            if (props.audiosensitivity && typeof props.audiosensitivity.value === 'number') {
+                state.audioSensitivity = Math.max(0.2, Math.min(2.2, props.audiosensitivity.value / 100));
+            }
+            if (window.__MJ_BGM__) {
+                if (props.bgmvolume && typeof props.bgmvolume.value === 'number') {
+                    window.__MJ_BGM__.setVolume(Math.max(0, Math.min(1, props.bgmvolume.value / 100)));
+                }
+                if (props.clocktick && typeof props.clocktick.value === 'boolean') {
+                    window.__MJ_BGM__.setTickEnabled(props.clocktick.value);
+                }
+                if (props.bgmenabled && typeof props.bgmenabled.value === 'boolean') {
+                    window.__MJ_BGM__.setEnabled(props.bgmenabled.value);
+                }
+            }
+            if (props.showconsole && typeof props.showconsole.value === 'boolean') {
+                const show = props.showconsole.value;
+                const toggleBtn = document.getElementById('btn-toggle-ui');
+                const panel = document.getElementById('control-panel');
+                if (toggleBtn) toggleBtn.style.display = show ? '' : 'none';
+                if (panel && !show) {
+                    panel.classList.add('panel-hidden');
+                    state.uiVisible = false;
+                }
+            }
+            syncControlPanelFromState();
+        }
+
+        // 尽早挂载 Wallpaper Engine 属性监听器，避免启动初期属性下发丢失
+        window.wallpaperPropertyListener = {
+            applyUserProperties: applyWeUserProperties
+        };
+
+        function initBgmAndWallpaperEngine() {
+            const bgm = window.__MJ_BGM__;
+            const btnBgm = document.getElementById('btn-bgm');
+            const textBgm = document.getElementById('text-bgm');
+            const btnTick = document.getElementById('btn-bgm-tick');
+            const volSlider = document.getElementById('bgm-volume-slider');
+
+            const syncBgmUi = (st) => {
+                if (!st) return;
+                if (btnBgm) {
+                    btnBgm.classList.toggle('active', !!st.enabled);
+                    btnBgm.setAttribute('aria-pressed', st.enabled ? 'true' : 'false');
+                    btnBgm.title = st.trackTitle ? `当前主题配乐：《${st.trackTitle}》（点击切换开关）` : '开启/关闭内置主题配乐';
+                }
+                if (textBgm) textBgm.textContent = '星仪配乐';
+                if (btnTick) {
+                    btnTick.classList.toggle('active', !!st.tickEnabled);
+                    btnTick.setAttribute('aria-pressed', st.tickEnabled ? 'true' : 'false');
+                }
+                if (volSlider && typeof st.volume === 'number') {
+                    volSlider.value = String(st.volume);
+                }
+            };
+
+            if (bgm) {
+                bgm.setTheme(state.themeKey);
+                syncBgmUi(bgm.getState());
+                if (btnBgm) {
+                    btnBgm.addEventListener('click', () => {
+                        const on = bgm.toggle();
+                        const st = bgm.getState();
+                        showToast(on ? `正在演奏《${st.trackTitle || '星仪配乐'}》` : '星仪配乐已停止');
+                    });
+                }
+                if (btnTick) {
+                    btnTick.addEventListener('click', () => {
+                        const cur = bgm.getState();
+                        bgm.setTickEnabled(!cur.tickEnabled);
+                        showToast(!cur.tickEnabled ? '钟表擒纵滴答声已开启' : '钟表擒纵滴答声已静音');
+                    });
+                }
+                if (volSlider) {
+                    volSlider.addEventListener('input', (e) => {
+                        bgm.setVolume(parseFloat(e.target.value));
+                    });
+                }
+                window.addEventListener('mj-bgm-change', (e) => syncBgmUi(e && e.detail));
+            }
+
+            // Wallpaper Engine 运行环境适配
+            const isWe = !!(window.__MJ_WE__ || typeof window.wallpaperRegisterAudioListener === 'function');
+            if (isWe) {
+                const toggles = document.getElementById('desktop-toggles');
+                if (toggles) toggles.style.display = 'none';
+                const updateSec = document.getElementById('update-section');
+                if (updateSec) updateSec.style.display = 'none';
+                // WE 默认由右侧原生面板控制，先收起网页控制台
+                const panel = document.getElementById('control-panel');
+                const toggleBtn = document.getElementById('btn-toggle-ui');
+                if (panel) {
+                    panel.classList.add('panel-hidden');
+                    state.uiVisible = false;
+                }
+                if (toggleBtn) toggleBtn.style.display = 'none';
+            }
+
+            if (typeof window.wallpaperRegisterAudioListener === 'function') {
+                window.wallpaperRegisterAudioListener((audioArray) => {
+                    if (!audioArray || audioArray.length < 64) return;
+                    let b = 0, m = 0, h = 0;
+                    const half = Math.floor(audioArray.length / 2);
+                    for (let i = 0; i < 10 && i < half; i++) {
+                        b += (audioArray[i] || 0) + (audioArray[half + i] || 0);
+                    }
+                    for (let i = 10; i < 36 && i < half; i++) {
+                        m += (audioArray[i] || 0) + (audioArray[half + i] || 0);
+                    }
+                    for (let i = 36; i < 64 && i < half; i++) {
+                        h += (audioArray[i] || 0) + (audioArray[half + i] || 0);
+                    }
+                    audioState.weBass = Math.min(1.5, (b / 20) * 1.9);
+                    audioState.weMid = Math.min(1.5, (m / 52) * 2.1);
+                    audioState.weHigh = Math.min(1.5, (h / 56) * 2.4);
+                    audioState.weActive = true;
+                    audioState.weLastAt = performance.now();
+                });
+            }
+
+            _sceneReadyForWe = true;
+            if (_pendingWeProps) {
+                const cached = _pendingWeProps;
+                _pendingWeProps = null;
+                applyWeUserProperties(cached);
+            }
+        }
+
+        // ============================================================
         // 13. 启动入口
         // ============================================================
         window.addEventListener('load', () => {
@@ -4093,6 +4834,7 @@
                 loadUserSettings();
                 initScene();
                 syncControlPanelFromState();
+                initBgmAndWallpaperEngine();
                 ensureRenderLoop();
                 const loader = document.getElementById('loader');
                 if (loader) {
@@ -4101,6 +4843,7 @@
             }, 0);
         });
     </script>
+    <script src="./bgm.js" defer></script>
     <script src="./fx.js" defer></script>
 </body>
 </html>

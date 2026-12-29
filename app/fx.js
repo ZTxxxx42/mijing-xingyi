@@ -121,6 +121,8 @@
       root.style.setProperty('--mj-border', palette.border);
       root.style.setProperty('--mj-cursor', buildCursorCss(palette, false));
       root.style.setProperty('--mj-cursor-pointer', buildCursorCss(palette, true));
+      root.style.setProperty('--mj-cursor-grab', buildGrabCursorCss(palette, false));
+      root.style.setProperty('--mj-cursor-grabbing', buildGrabCursorCss(palette, true));
     }
     // 宿主模式：同步重建交互区叠加用星盘位图（独立浏览器模式由 CSS 自定义指针承担）
     if (window.__XG_ENV__) {
@@ -239,6 +241,54 @@
   function buildCursorCss(pal, isPointer) {
     var svg = buildCursorSVG(pal, isPointer);
     return 'url("' + svgToDataUri(svg) + '") 16 16, ' + (isPointer ? 'pointer' : 'auto');
+  }
+
+  // ---- 拖拽旋转态星盘/齿轮握持光标 SVG（替代浏览器原生白色小手 grab/grabbing）----
+  function buildGrabCursorSVG(pal, isGrabbing) {
+    var accent = pal.accent;
+    var secondary = pal.secondary;
+    var champagne = pal.champagne || mixHex(pal.secondary, '#ffffff', 0.25);
+    var bronze = pal.bronze || mixHex(pal.accentStrong || pal.accent, '#000000', 0.5);
+    var obsidian = pal.obsidian || '#181426';
+    var obsDeep = mixHex(obsidian, '#000000', 0.65);
+    var obsHi = mixHex(obsidian, '#ffffff', 0.08);
+    var id = isGrabbing ? 'gg' : 'gr';
+    var rOuter = isGrabbing ? 11.2 : 12.6;
+    var rInner = isGrabbing ? 8.0 : 9.4;
+    var clawShift = isGrabbing ? 1.5 : 0;
+    var svg = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>";
+    svg += '<defs>';
+    svg += "<radialGradient id='mjObs" + id + "' cx='46%' cy='34%' r='74%'>" +
+      "<stop offset='0' stop-color='" + obsHi + "'/>" +
+      "<stop offset='0.52' stop-color='" + obsidian + "'/>" +
+      "<stop offset='1' stop-color='" + obsDeep + "'/></radialGradient>";
+    svg += "<linearGradient id='mjGold" + id + "' x1='0.12' y1='0.06' x2='0.88' y2='0.96'>" +
+      "<stop offset='0' stop-color='" + champagne + "'/>" +
+      "<stop offset='0.46' stop-color='" + accent + "'/>" +
+      "<stop offset='1' stop-color='" + bronze + "'/></linearGradient>";
+    svg += '</defs>';
+    if (isGrabbing) {
+      svg += "<circle cx='16' cy='16' r='14.4' fill='none' stroke='" + accent + "' stroke-width='0.75' stroke-opacity='0.55' stroke-dasharray='2.2 2.4'/>";
+    }
+    svg += "<circle cx='16' cy='16' r='" + (rOuter + 0.8) + "' fill='" + obsDeep + "' fill-opacity='0.58'/>";
+    svg += "<circle cx='16' cy='16' r='" + rOuter + "' fill='url(#mjObs" + id + ")' stroke='" + bronze + "' stroke-width='1.25'/>";
+    svg += "<circle cx='16' cy='16' r='" + (rOuter - 1.1) + "' fill='none' stroke='url(#mjGold" + id + ")' stroke-width='1.05'/>";
+    svg += "<circle cx='16' cy='16' r='" + rInner + "' fill='none' stroke='" + secondary + "' stroke-width='0.65' stroke-opacity='0.72' stroke-dasharray='1.6 2.1'/>";
+    var a1 = 4.6 + clawShift;
+    var a2 = 27.4 - clawShift;
+    svg += "<path d='M16 " + a1 + " L18.2 " + (a1 + 3.0) + " L13.8 " + (a1 + 3.0) + " Z " +
+      "M16 " + a2 + " L18.2 " + (a2 - 3.0) + " L13.8 " + (a2 - 3.0) + " Z " +
+      "M" + a1 + " 16 L" + (a1 + 3.0) + " 13.8 L" + (a1 + 3.0) + " 18.2 Z " +
+      "M" + a2 + " 16 L" + (a2 - 3.0) + " 13.8 L" + (a2 - 3.0) + " 18.2 Z' fill='url(#mjGold" + id + ")'/>";
+    svg += "<circle cx='16' cy='16' r='" + (isGrabbing ? 3.2 : 2.5) + "' fill='" + obsDeep + "' stroke='" + accent + "' stroke-width='0.9'/>";
+    svg += "<circle cx='16' cy='16' r='" + (isGrabbing ? 1.85 : 1.3) + "' fill='" + (isGrabbing ? champagne : secondary) + "'/>";
+    svg += '</svg>';
+    return svg;
+  }
+
+  function buildGrabCursorCss(pal, isGrabbing) {
+    var svg = buildGrabCursorSVG(pal, isGrabbing);
+    return 'url("' + svgToDataUri(svg) + '") 16 16, ' + (isGrabbing ? 'grabbing' : 'grab');
   }
 
   // ---- 宿主模式交互区星盘光标位图 ----
@@ -458,7 +508,7 @@
     // 独立模式 idle 唤醒：先把画布星环 alpha 抬到可见阈值，与 CSS 星盘短暂交叠；
     // idle 类延后到下一帧绘制后由 restoreDynamicCursorIfReady() 移除，避免出现指针空窗
     var rootEl = document.documentElement;
-    if (!window.__XG_ENV__ && rootEl && rootEl.classList && rootEl.classList.contains('mj-cursor-idle')) {
+    if (!isWallpaperManagedCursor() && rootEl && rootEl.classList && rootEl.classList.contains('mj-cursor-idle')) {
       if (cursor.alpha < 0.85) cursor.alpha = 0.85;
       cursor.targetAlpha = 1;
     }
@@ -504,9 +554,11 @@
   }
 
   // ---- 独立浏览器模式自定义星盘光标显隐控制 ----
+  function isWallpaperManagedCursor() { return !!(window.__XG_ENV__ || window.__MJ_WE__ || typeof window.wallpaperRegisterAudioListener === "function"); }
+
   function enableCustomCursor() {
     // 壁纸层挂在桌面图标层之下、不接收真实鼠标事件，系统光标归桌面所有：宿主模式绝不隐藏系统指针
-    if (window.__XG_ENV__) return;
+    if (isWallpaperManagedCursor()) return;
     // 碎屏退出期间保持系统指针，不再启用自定义光标
     if (isExiting()) return;
     var root = document.documentElement;
@@ -523,7 +575,7 @@
 
   // 空闲淡出时由 CSS 静态星盘指针接管（画布 rAF 可安全休眠，指针不会消失）
   function enableIdleCursor() {
-    if (window.__XG_ENV__) return;
+    if (isWallpaperManagedCursor()) return;
     if (isExiting()) return;
     var root = document.documentElement;
     if (!root || !root.classList) return;
@@ -533,7 +585,7 @@
 
   // 画布星环重新达到可见阈值后撤下 idle 类，恢复动态星环接管指针
   function restoreDynamicCursorIfReady() {
-    if (window.__XG_ENV__) return;
+    if (isWallpaperManagedCursor()) return;
     var root = document.documentElement;
     if (!root || !root.classList || !root.classList.contains('mj-cursor-idle')) return;
     if (!root.classList.contains('mj-custom-cursor') || (cursor.inside && cursor.targetAlpha > 0 && cursor.alpha >= 0.6)) {

@@ -870,6 +870,11 @@ namespace MijingXingyi
             }
             if (res.Status == 403 || res.Status == 429)
             {
+                if (!mockMode)
+                {
+                    Outcome webFallback = TryCheckViaWebRedirect(rev, deadline);
+                    if (webFallback != null) return webFallback;
+                }
                 long retryAfterSec;
                 long delayMs = ComputeRateLimitDelayMs(res, out retryAfterSec);
                 LogI("[update] rate limited retryAfterSec=" + retryAfterSec);
@@ -1049,6 +1054,123 @@ namespace MijingXingyi
             avail.Sha256 = sha;
             avail.LatestDisplay = core;
             return avail;
+        }
+
+        private Outcome TryCheckViaWebRedirect(int rev, long deadline)
+        {
+            // 当 API 接口触发未认证 IP 限流时，改走发布页 latest 302 重定向解析最新 tag
+            Uri latestUri;
+            if (!TryParseUri(REPO_RELEASES_URL + "/latest", out latestUri)) return null;
+            if (!IsAllowedUrl(latestUri, false, false)) return null;
+            LogI("[update] api rate-limited; fallback to web redirect");
+            try
+            {
+                if (IsCancelled(rev)) return CancelledOutcome();
+                int tmo = API_TIMEOUT_MS;
+                if (deadline > 0)
+                {
+                    long rem = deadline - NowMs();
+                    if (rem <= 200) return ErrorOutcome("timeout");
+                    if (rem < tmo) tmo = (int)rem;
+                }
+                HttpWebRequest req = CreateRequest(latestUri, "text/html", false, tmo, tmo);
+                HttpWebResponse resp = null;
+                try { resp = (HttpWebResponse)req.GetResponse(); }
+                catch (WebException we) { resp = we.Response as HttpWebResponse; }
+                if (resp == null) return null;
+                int status = (int)resp.StatusCode;
+                string loc = null;
+                try { loc = resp.Headers["Location"]; } catch (Exception) { }
+                try { resp.Close(); } catch (Exception) { }
+                if (IsCancelled(rev)) return CancelledOutcome();
+
+                if (status == 404)
+                {
+                    Outcome up404 = new Outcome();
+                    up404.Kind = "up_to_date";
+                    up404.LatestDisplay = "none";
+                    return up404;
+                }
+                if ((status != 301 && status != 302 && status != 303 && status != 307 && status != 308) || string.IsNullOrEmpty(loc))
+                {
+                    LogI("[update] web fallback unexpected status=" + status);
+                    return null;
+                }
+                Uri targetUri;
+                try { targetUri = new Uri(latestUri, loc); }
+                catch (Exception) { return null; }
+                if (!IsAllowedUrl(targetUri, false, false)) return null;
+
+                string absPath = targetUri.AbsolutePath ?? "";
+                int idx = absPath.IndexOf("/releases/tag/", StringComparison.OrdinalIgnoreCase);
+                if (idx < 0)
+                {
+                    if (absPath.EndsWith("/releases", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Outcome upNone = new Outcome();
+                        upNone.Kind = "up_to_date";
+                        upNone.LatestDisplay = "none";
+                        return upNone;
+                    }
+                    return null;
+                }
+                string tagName = Uri.UnescapeDataString(absPath.Substring(idx + "/releases/tag/".Length).Trim('/'));
+                Semver cand;
+                if (!TryParseSemver(tagName, out cand)) return null;
+
+                Outcome up = new Outcome();
+                up.Kind = "up_to_date";
+                up.LatestDisplay = cand.Raw;
+                if (cand.Pre != null || !string.Equals(cand.Raw, cand.Core, StringComparison.Ordinal))
+                {
+                    return up;
+                }
+                Semver cur;
+                if (!TryParseSemver(CurrentVersion, out cur)) return up;
+                if (CompareSemver(cand, cur) <= 0)
+                {
+                    LogI("[update] web fallback up_to_date latest=" + cand.Core);
+                    return up;
+                }
+
+                string core = cand.Core;
+                string expectedMsi = MSI_PREFIX + core + MSI_SUFFIX;
+                string notes = REPO_RELEASES_URL + "/tag/" + Uri.EscapeDataString(tagName);
+                string msiUrl = REPO_RELEASES_URL + "/download/" + Uri.EscapeDataString(tagName) + "/" + expectedMsi;
+                string sumsUrl = REPO_RELEASES_URL + "/download/" + Uri.EscapeDataString(tagName) + "/" + SUMS_NAME;
+
+                Uri msiUri, sumsUri;
+                if (!TryParseUri(msiUrl, out msiUri) || !IsAllowedUrl(msiUri, false, false)) return null;
+                if (!TryParseUri(sumsUrl, out sumsUri) || !IsAllowedUrl(sumsUri, false, false)) return null;
+
+                string sha;
+                Outcome sumsFail = FetchSums(sumsUri, expectedMsi, rev, deadline, out sha);
+                if (sumsFail != null)
+                {
+                    if (sumsFail.Kind == "cancelled") return sumsFail;
+                    AttachCandidate(sumsFail, core, tagName, notes, expectedMsi, msiUrl, sumsUrl, 0);
+                    return sumsFail;
+                }
+
+                Outcome avail = new Outcome();
+                avail.Kind = "available";
+                avail.Version = core;
+                avail.Tag = tagName;
+                avail.NotesUrl = notes;
+                avail.Asset = expectedMsi;
+                avail.MsiUrl = msiUrl;
+                avail.SumsUrl = sumsUrl;
+                avail.DeclaredSize = 0;
+                avail.Sha256 = sha;
+                avail.LatestDisplay = core;
+                LogI("[update] web fallback available version=" + core);
+                return avail;
+            }
+            catch (Exception ex)
+            {
+                LogI("[update] web fallback error=" + ex.GetType().Name);
+                return null;
+            }
         }
 
         private void AttachCandidate(Outcome o, string core, string tagName, string notes, string asset, string msiUrl, string sumsUrl, long declaredSize)
