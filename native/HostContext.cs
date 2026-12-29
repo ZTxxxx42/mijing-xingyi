@@ -65,7 +65,12 @@ namespace MijingXingyi
         private ContextMenuStrip trayMenu;
         private ToolStripMenuItem loginMenuItem;
         private ToolStripMenuItem cursorMenuItem;
+        private ToolStripMenuItem pauseMaximizedItem;
+        private ToolStripMenuItem pauseBatteryItem;
         private Timer trayClickTimer;
+        private bool pauseOnMaximized;
+        private bool pauseOnBattery;
+        private string powerSettingPath;
 
         // 自动更新
         private UpdateManager updateManager;
@@ -125,7 +130,10 @@ namespace MijingXingyi
             exePath = ResolveExePath();
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             appDir = Path.Combine(baseDir, "app");
-            userDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MijingXingyi", "WebView2");
+            string localAppDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MijingXingyi");
+            userDataDir = Path.Combine(localAppDir, "WebView2");
+            powerSettingPath = Path.Combine(localAppDir, "power-setting.txt");
+            LoadPowerSettings();
             preloadSource = LoadPreload();
 
             Icon loadedIcon = null;
@@ -435,6 +443,12 @@ namespace MijingXingyi
                 RECT wr;
                 if (!N.GetWindowRect(hwnd, out wr)) return false;
                 Rectangle mb = Screen.FromHandle(hwnd).Bounds;
+                if (pauseOnBattery && IsOnBatteryPower())
+                {
+                    fullscreenHwnd = IntPtr.Zero;
+                    fullscreenClass = "BatteryPower";
+                    return true;
+                }
                 if (wr.Left <= mb.Left + FULLSCREEN_TOLERANCE_PX
                     && wr.Top <= mb.Top + FULLSCREEN_TOLERANCE_PX
                     && wr.Right >= mb.Right - FULLSCREEN_TOLERANCE_PX
@@ -444,11 +458,72 @@ namespace MijingXingyi
                     fullscreenClass = cls;
                     return true;
                 }
+                if (pauseOnMaximized && N.IsZoomed(hwnd) && Screen.FromHandle(hwnd).Primary)
+                {
+                    fullscreenHwnd = hwnd;
+                    fullscreenClass = cls + "(Maximized)";
+                    return true;
+                }
                 return false;
             }
             catch (Exception)
             {
                 return false;
+            }
+        }
+
+        private static bool IsOnBatteryPower()
+        {
+            try
+            {
+                return SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private void LoadPowerSettings()
+        {
+            pauseOnMaximized = false;
+            pauseOnBattery = false;
+            try
+            {
+                if (string.IsNullOrEmpty(powerSettingPath) || !File.Exists(powerSettingPath)) return;
+                string[] lines = File.ReadAllLines(powerSettingPath, new UTF8Encoding(false));
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string line = lines[i].Trim();
+                    if (line.StartsWith("pauseOnMaximized=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string v = line.Substring("pauseOnMaximized=".Length).Trim();
+                        pauseOnMaximized = (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
+                    }
+                    else if (line.StartsWith("pauseOnBattery=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string v = line.Substring("pauseOnBattery=".Length).Trim();
+                        pauseOnBattery = (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
+                    }
+                }
+            }
+            catch (Exception) { }
+        }
+
+        private void SavePowerSettings()
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(powerSettingPath)) return;
+                string dir = Path.GetDirectoryName(powerSettingPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                string content = "pauseOnMaximized=" + (pauseOnMaximized ? "1" : "0") + Environment.NewLine
+                    + "pauseOnBattery=" + (pauseOnBattery ? "1" : "0") + Environment.NewLine;
+                File.WriteAllText(powerSettingPath, content, new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[power] save power-setting failed: " + ex.Message);
             }
         }
 
@@ -800,7 +875,20 @@ namespace MijingXingyi
         private void OnInputTick(object sender, EventArgs e)
         {
             if (Exiting || locked) return;
-            try { input.Tick(); } catch (Exception ex) { Log.Error("[input] tick failed: " + ex.Message); }
+            try
+            {
+                input.Tick();
+                Timer t = inputTimer;
+                if (t != null)
+                {
+                    int want = input.RecommendedIntervalMs;
+                    if (t.Interval != want) t.Interval = want;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[input] tick failed: " + ex.Message);
+            }
         }
 
         // ---- 自检 ----
@@ -1317,8 +1405,32 @@ namespace MijingXingyi
             ToolStripMenuItem quitItem = new ToolStripMenuItem("退出");
             quitItem.Click += delegate { QuitApp(); };
 
+            pauseMaximizedItem = new ToolStripMenuItem("窗口最大化时暂停");
+            pauseMaximizedItem.CheckOnClick = false;
+            pauseMaximizedItem.Checked = pauseOnMaximized;
+            pauseMaximizedItem.Click += delegate
+            {
+                pauseOnMaximized = !pauseOnMaximized;
+                SavePowerSettings();
+                Log.Info("[power] pauseOnMaximized=" + (pauseOnMaximized ? "1" : "0"));
+                OnFullscreenTick(null, EventArgs.Empty);
+            };
+
+            pauseBatteryItem = new ToolStripMenuItem("使用电池时暂停");
+            pauseBatteryItem.CheckOnClick = false;
+            pauseBatteryItem.Checked = pauseOnBattery;
+            pauseBatteryItem.Click += delegate
+            {
+                pauseOnBattery = !pauseOnBattery;
+                SavePowerSettings();
+                Log.Info("[power] pauseOnBattery=" + (pauseOnBattery ? "1" : "0"));
+                OnFullscreenTick(null, EventArgs.Empty);
+            };
+
             trayMenu.Items.Add(loginMenuItem);
             trayMenu.Items.Add(cursorMenuItem);
+            trayMenu.Items.Add(pauseMaximizedItem);
+            trayMenu.Items.Add(pauseBatteryItem);
             trayMenu.Items.Add(updateSepTop);
             trayMenu.Items.Add(updateActionItem);
             trayMenu.Items.Add(checkUpdateItem);
@@ -1334,6 +1446,8 @@ namespace MijingXingyi
                 {
                     if (loginMenuItem != null) loginMenuItem.Checked = IsLoginItemEnabled();
                     if (cursorMenuItem != null) cursorMenuItem.Checked = CursorManager.Enabled;
+                    if (pauseMaximizedItem != null) pauseMaximizedItem.Checked = pauseOnMaximized;
+                    if (pauseBatteryItem != null) pauseBatteryItem.Checked = pauseOnBattery;
                     SyncUpdateTray();
                 }
                 catch (Exception) { }
@@ -1785,38 +1899,55 @@ namespace MijingXingyi
             }
         }
 
+        private static string QuoteWinArg(string arg)
+        {
+            if (arg == null) return "\"\"";
+            string s = arg.Replace("\"", "\\\"");
+            if (s.EndsWith("\\")) s += "\\";
+            return "\"" + s + "\"";
+        }
+
         private bool StartInstallerHelper(string msiPath, string restartExePath, string version, string logPath)
         {
             try
             {
-                string msi = Path.GetFullPath(msiPath).Replace("\"", "");
-                string restartExe = Path.GetFullPath(restartExePath).Replace("\"", "");
-                string log = Path.GetFullPath(logPath).Replace("\"", "");
-                string ver = (version ?? "").Replace("\"", "");
-                string cmd = "ping -n 5 127.0.0.1 >nul & start \"\" /wait \""
-                    + Path.Combine(Environment.SystemDirectory, "msiexec.exe").Replace("\"", "")
-                    + "\" /i \"" + msi + "\" /qn /norestart & echo [%date% %time%] version=" + ver
-                    + " msiexec_exit=!ERRORLEVEL! >>\"" + log + "\" & ping -n 2 127.0.0.1 >nul & start \"\" \""
-                    + restartExe + "\"";
+                string msi = Path.GetFullPath(msiPath);
+                string restartExe = Path.GetFullPath(restartExePath);
+                string log = Path.GetFullPath(logPath);
+                string ver = version ?? "";
+
+                // 复制自身到更新目录独立运行 --install-update（不占用安装目录文件、无需 cmd.exe 拼接）
+                string helperDir = Path.GetDirectoryName(log);
+                if (string.IsNullOrEmpty(helperDir)) helperDir = Path.GetTempPath();
+                Directory.CreateDirectory(helperDir);
+                string helperExe = Path.Combine(helperDir, "updater-helper.exe");
+                File.Copy(exePath, helperExe, true);
+
+                string args = "--install-update " + currentPid.ToString()
+                    + " " + QuoteWinArg(msi)
+                    + " " + QuoteWinArg(restartExe)
+                    + " " + QuoteWinArg(ver)
+                    + " " + QuoteWinArg(log);
+
                 ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe");
-                psi.Arguments = "/d /v:on /s /c \"" + cmd + "\"";
+                psi.FileName = helperExe;
+                psi.Arguments = args;
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 psi.WindowStyle = ProcessWindowStyle.Hidden;
-                psi.WorkingDirectory = Path.GetDirectoryName(restartExe);
+                psi.WorkingDirectory = helperDir;
                 using (Process p = Process.Start(psi))
                 {
                     int pid = 0;
                     try { pid = p.Id; } catch (Exception) { }
-                    Log.Info("[update] installer launched pid=" + pid + " version=" + version
+                    Log.Info("[update] managed installer helper launched pid=" + pid + " version=" + version
                         + " msi=" + Path.GetFileName(msiPath));
                 }
                 return true;
             }
             catch (Exception ex)
             {
-                Log.Warn("[update] launch installer failed: " + ex.GetType().Name);
+                Log.Warn("[update] launch installer helper failed: " + ex.GetType().Name + ": " + ex.Message);
                 return false;
             }
         }

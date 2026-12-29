@@ -54,8 +54,11 @@ namespace MijingXingyi
 
     internal class InputForwarder
     {
-        public const int POLL_INTERVAL_MS = 16; // ~60Hz
+        public const int POLL_INTERVAL_MS = 16; // ~60Hz（活跃桌面态）
+        public const int IDLE_POLL_INTERVAL_MS = 100; // ~10Hz（非桌面遮挡且指针静止时的退避轮询）
+        private const int IDLE_BACKOFF_TICKS = 30; // 连续 ~0.5s 非桌面且静止后退避
         private const int DRAG_THRESHOLD_PX = 3; // 超过该位移（CSS px）才判定为拖拽旋转
+        private const int DRAG_THRESHOLD_SQ = DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX;
         private const int WHEEL_DELTA_PER_NOTCH = 120; // 一格滚轮的 DOM deltaY 幅度
 
         private class PanelState
@@ -98,6 +101,13 @@ namespace MijingXingyi
         private bool lastFxInteractive;
         private bool hover;
         private bool? lastOverDesktop;
+        private int idleTicks;
+        private int recommendedIntervalMs = POLL_INTERVAL_MS;
+
+        public int RecommendedIntervalMs
+        {
+            get { return recommendedIntervalMs; }
+        }
 
         private PanelState panel = new PanelState();
 
@@ -336,6 +346,8 @@ namespace MijingXingyi
         {
             if (polling) return;
             polling = true;
+            idleTicks = 0;
+            recommendedIntervalMs = POLL_INTERVAL_MS;
             prevDown = WallpaperHost.IsLeftButtonDown();
             lastOverDesktop = null;
             lastFxInside = false;
@@ -445,6 +457,7 @@ namespace MijingXingyi
             int px = cp.X - bounds.Left;
             int py = cp.Y - bounds.Top;
             bool inside = px >= 0 && py >= 0 && px < bounds.Width && py < bounds.Height;
+            bool cursorMoved = (px != lastCursorX || py != lastCursorY || inside != lastCursorInside);
             lastCursorX = px;
             lastCursorY = py;
             lastCursorInside = inside;
@@ -468,7 +481,8 @@ namespace MijingXingyi
 
             // ---- 桌面层判定（每 tick 一次 WindowFromPoint；窗口内也用于按下判定）----
             DesktopHit hit = inside ? WallpaperHost.DesktopHitAt(cp.X, cp.Y) : null;
-            lastOverDesktop = hit != null && hit.IsDesktop;
+            bool overDesktop = hit != null && hit.IsDesktop;
+            lastOverDesktop = overDesktop;
 
             // ---- 运行时鼠标光轨 / 微准星位置同步（仅坐标变化 >=2px 或进出/交互区变化时发送）----
             // 注意：宿主不隐藏/不替换 Windows 系统鼠标指针；interactive 仅表示光标位于页面交互命中区，
@@ -489,6 +503,16 @@ namespace MijingXingyi
 
             // ---- 左键边沿检测与转发 ----
             bool down = WallpaperHost.IsLeftButtonDown();
+            if (cursorMoved || overDesktop || down || pressMode != PressMode.Idle)
+            {
+                idleTicks = 0;
+                recommendedIntervalMs = POLL_INTERVAL_MS;
+            }
+            else
+            {
+                if (idleTicks < IDLE_BACKOFF_TICKS) idleTicks++;
+                if (idleTicks >= IDLE_BACKOFF_TICKS) recommendedIntervalMs = IDLE_POLL_INTERVAL_MS;
+            }
             bool downEdge = down && !prevDown;
             bool upEdge = !down && prevDown;
             prevDown = down;
@@ -539,7 +563,7 @@ namespace MijingXingyi
                 {
                     double dx = cssX - pressStartX;
                     double dy = cssY - pressStartY;
-                    if (Math.Sqrt(dx * dx + dy * dy) > DRAG_THRESHOLD_PX)
+                    if (dx * dx + dy * dy > DRAG_THRESHOLD_SQ)
                     {
                         pressMode = PressMode.Drag;
                         pressLastX = cssX;

@@ -8,7 +8,12 @@
   "scripts": {
     "build:native": "pwsh -NoProfile -File scripts/build-native.ps1",
     "build:msi": "pwsh -NoProfile -File scripts/build-msi.ps1",
+    "build:setup": "pwsh -NoProfile -File scripts/build-setup.ps1",
+    "verify:setup": "node scripts/verify-setup.js",
+    "sync-version": "node scripts/sync-version.js",
+    "check-version": "node scripts/sync-version.js --check",
     "smoke": "node scripts/smoke.js",
+    "smoke:update": "node scripts/smoke-update.js",
     "perf": "node scripts/perf.js",
     "icon": "python scripts/gen-icon.py"
   }

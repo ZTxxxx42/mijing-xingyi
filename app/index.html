@@ -504,11 +504,117 @@
         // 灯光对象
         let keyLight, rimLight1, rimLight2, centerLight;
 
-        // 显存贴图缓存
+        // 显存贴图缓存（静态法线/粗糙度/金属度跨主题复用，减少 60% 切主题重绘与显存抖动）
+        const MAX_RENDER_DPR = 1.5;
+        let sharedSphereStaticMaps = null;
+        const sharedRingStaticMaps = [null, null, null, null];
         let activeSphereTextures = null;
         let activeRingTextureSets = [];
         let activeHoloTextures = [];
         let idealCameraDist = 14.2;
+
+        // 用户控制台参数持久化（空存储时保持全部默认值，不影响冷启动冒烟与性能基准）
+        const SETTINGS_STORAGE_KEY = 'mj_user_settings_v1';
+        let _saveSettingsTimer = null;
+
+        function loadUserSettings() {
+            try {
+                const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+                if (!raw) return;
+                const saved = JSON.parse(raw);
+                if (!saved || typeof saved !== 'object') return;
+                if (typeof saved.themeKey === 'string' && THEMES[saved.themeKey]) {
+                    state.themeKey = saved.themeKey;
+                }
+                if (typeof saved.ringCount === 'number' && isFinite(saved.ringCount)) {
+                    state.ringCount = Math.round(Math.min(8, Math.max(3, saved.ringCount)));
+                }
+                if (typeof saved.speed === 'number' && isFinite(saved.speed)) {
+                    state.speed = Math.round(Math.min(3, Math.max(0, saved.speed)) * 10) / 10;
+                }
+                if (typeof saved.bloomStrength === 'number' && isFinite(saved.bloomStrength)) {
+                    state.bloomStrength = Math.round(Math.min(1.2, Math.max(0, saved.bloomStrength)) * 100) / 100;
+                }
+                if (typeof saved.bgDensity === 'number' && isFinite(saved.bgDensity)) {
+                    state.bgDensity = Math.round(Math.min(1.6, Math.max(0.1, saved.bgDensity)) * 100) / 100;
+                }
+                if (typeof saved.arcaneIntensity === 'number' && isFinite(saved.arcaneIntensity)) {
+                    state.arcaneIntensity = Math.round(Math.min(1.6, Math.max(0, saved.arcaneIntensity)) * 100) / 100;
+                }
+                if (typeof saved.lowPower === 'boolean') {
+                    state.lowPower = saved.lowPower;
+                    const root = document.documentElement;
+                    if (root && root.classList) root.classList.toggle('mj-power-off', !state.lowPower);
+                }
+            } catch (err) {
+                // 忽略损坏或不可用的 localStorage
+            }
+        }
+
+        function writeUserSettingsNow() {
+            try {
+                localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({
+                    themeKey: state.themeKey,
+                    ringCount: state.ringCount,
+                    speed: state.speed,
+                    bloomStrength: state.bloomStrength,
+                    bgDensity: state.bgDensity,
+                    arcaneIntensity: state.arcaneIntensity,
+                    lowPower: state.lowPower
+                }));
+            } catch (err) {
+                // 忽略
+            }
+        }
+
+        function scheduleSaveUserSettings(immediate) {
+            if (_saveSettingsTimer) {
+                clearTimeout(_saveSettingsTimer);
+                _saveSettingsTimer = null;
+            }
+            if (immediate) {
+                writeUserSettingsNow();
+            } else {
+                _saveSettingsTimer = setTimeout(() => {
+                    _saveSettingsTimer = null;
+                    writeUserSettingsNow();
+                }, 200);
+            }
+        }
+
+        function syncControlPanelFromState() {
+            const theme = THEMES[state.themeKey];
+            const setSlider = (sliderId, labelId, val, text) => {
+                const sl = document.getElementById(sliderId);
+                const lb = document.getElementById(labelId);
+                if (sl) sl.value = String(val);
+                if (lb) lb.textContent = text;
+            };
+            setSlider('ring-count-slider', 'ring-count-value', state.ringCount, `${state.ringCount} 环`);
+            setSlider('speed-slider', 'speed-value', state.speed, `${state.speed.toFixed(1)}x`);
+            setSlider('bloom-slider', 'bloom-value', state.bloomStrength, state.bloomStrength.toFixed(2));
+            setSlider('bg-density-slider', 'bg-density-value', state.bgDensity, state.bgDensity.toFixed(2));
+            setSlider('arcane-slider', 'arcane-value', state.arcaneIntensity, state.arcaneIntensity.toFixed(2));
+            const dot = document.getElementById('status-dot');
+            if (dot && theme) {
+                dot.style.backgroundColor = theme.dotColor;
+                dot.style.boxShadow = `0 0 8px ${theme.dotColor}`;
+            }
+            document.querySelectorAll('.theme-btn').forEach((btn) => {
+                const active = btn.dataset.theme === state.themeKey;
+                btn.classList.toggle('border-white/25', active);
+                btn.classList.toggle('bg-white/15', active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('border-white/10', !active);
+                btn.classList.toggle('bg-white/5', !active);
+                btn.classList.toggle('text-white/80', !active);
+            });
+            try {
+                window.dispatchEvent(new CustomEvent('mj-theme-change', { detail: { themeKey: state.themeKey } }));
+            } catch (err) {
+                // 忽略
+            }
+        }
 
         const SPHERE_RADIUS = 1.32;
 
@@ -593,10 +699,45 @@
          * 4.1 自定义 GLSL 深空星云与秘境极光穹顶
          * （FBM 噪声 + 柔和银河带 + 流动宇宙极光丝带 + 细腻金雾层次 + 视差偏移 + 防色带颗粒）
          */
+        function createNoiseLutTexture() {
+            const S = 256;
+            const base = new Uint8Array(S * S);
+            // 确定性伪随机噪声表，避免每帧片元着色器做 8 顶点哈希
+            let seed = 1337;
+            for (let i = 0; i < base.length; i++) {
+                seed = (seed * 1664525 + 1013904223) >>> 0;
+                base[i] = (seed >>> 24) & 0xff;
+            }
+            const data = new Uint8Array(S * S * 4);
+            for (let y = 0; y < S; y++) {
+                for (let x = 0; x < S; x++) {
+                    const i0 = y * S + x;
+                    const x2 = (x + 37) & 255;
+                    const y2 = (y + 17) & 255;
+                    const i1 = y2 * S + x2;
+                    const o = i0 * 4;
+                    data[o] = base[i0];
+                    data[o + 1] = base[i1];
+                    data[o + 2] = base[(i0 + 97) & 65535];
+                    data[o + 3] = 255;
+                }
+            }
+            const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.magFilter = THREE.LinearFilter;
+            tex.minFilter = THREE.LinearFilter;
+            tex.generateMipmaps = false;
+            tex.needsUpdate = true;
+            return tex;
+        }
+
         function buildNebulaSkyDome(theme) {
             const geo = new THREE.SphereGeometry(68, 48, 32);
+            const noiseLut = createNoiseLutTexture();
             nebulaUniforms = {
                 uTime: { value: 0 },
+                uNoiseTex: { value: noiseLut },
                 uColorDeep: { value: new THREE.Color(theme.nebulaDeep) },
                 uColorMid: { value: new THREE.Color(theme.nebulaMid) },
                 uColorHigh: { value: new THREE.Color(theme.nebulaHigh) },
@@ -619,6 +760,7 @@
                 `,
                 fragmentShader: `
                     uniform float uTime;
+                    uniform sampler2D uNoiseTex;
                     uniform vec3 uColorDeep;
                     uniform vec3 uColorMid;
                     uniform vec3 uColorHigh;
@@ -628,24 +770,14 @@
                     uniform vec2 uParallax;
                     varying vec3 vWorldDir;
 
-                    // 3D 值噪声与 FBM
-                    float hash(vec3 p) {
-                        p = fract(p * 0.3183099 + 0.1);
-                        p *= 17.0;
-                        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-                    }
-
+                    // 硬件双线性查表 3D 值噪声（1 次纹理采样替代 8 次 3D 哈希 + 7 次 mix）
                     float noise(vec3 x) {
                         vec3 i = floor(x);
                         vec3 f = fract(x);
                         f = f * f * (3.0 - 2.0 * f);
-                        return mix(
-                            mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
-                                mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
-                            mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
-                                mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y),
-                            f.z
-                        );
+                        vec2 uv = (i.xy + vec2(37.0, 17.0) * i.z) + f.xy;
+                        vec2 rg = texture2D(uNoiseTex, (uv + 0.5) / 256.0).rg;
+                        return mix(rg.x, rg.y, f.z);
                     }
 
                     float fbm(vec3 p) {
@@ -871,7 +1003,7 @@
 
             const uniforms = {
                 uTime: { value: 0 },
-                uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+                uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, MAX_RENDER_DPR) },
                 uColor: { value: new THREE.Color(options.color) },
                 uOpacity: { value: options.opacity * state.bgDensity },
                 uDrift: { value: options.drift },
@@ -967,7 +1099,7 @@
 
             starUniforms = {
                 uTime: { value: 0 },
-                uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+                uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, MAX_RENDER_DPR) },
                 uTint: { value: new THREE.Color(theme.starTint) },
                 uDensity: { value: state.bgDensity }
             };
@@ -1257,17 +1389,22 @@
         // ============================================================
         function createSpherePBRTextures(theme) {
             const W = 2048, H = 1024;
+            const buildStatic = !sharedSphereStaticMaps;
             const makeCanvas = () => {
                 const c = document.createElement('canvas');
                 c.width = W;
                 c.height = H;
                 return { c, ctx: c.getContext('2d') };
             };
+            const noopCtx = {
+                fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1,
+                fillRect() {}, beginPath() {}, arc() {}, stroke() {}, fill() {}, save() {}, restore() {}
+            };
 
             const albedo = makeCanvas();
-            const bump = makeCanvas();
-            const rough = makeCanvas();
-            const metal = makeCanvas();
+            const bump = buildStatic ? makeCanvas() : { c: null, ctx: noopCtx };
+            const rough = buildStatic ? makeCanvas() : { c: null, ctx: noopCtx };
+            const metal = buildStatic ? makeCanvas() : { c: null, ctx: noopCtx };
             const emissive = makeCanvas();
 
             albedo.ctx.fillStyle = theme.sphereBase;
@@ -1429,11 +1566,18 @@
                 return tex;
             };
 
+            if (buildStatic) {
+                sharedSphereStaticMaps = {
+                    bumpMap: toTex(bump.c, false),
+                    roughnessMap: toTex(rough.c, false),
+                    metalnessMap: toTex(metal.c, false)
+                };
+            }
             return {
                 map: toTex(albedo.c, true),
-                bumpMap: toTex(bump.c, false),
-                roughnessMap: toTex(rough.c, false),
-                metalnessMap: toTex(metal.c, false),
+                bumpMap: sharedSphereStaticMaps.bumpMap,
+                roughnessMap: sharedSphereStaticMaps.roughnessMap,
+                metalnessMap: sharedSphereStaticMaps.metalnessMap,
                 emissiveMap: toTex(emissive.c, true)
             };
         }
@@ -1443,17 +1587,24 @@
         // ============================================================
         function createRingPatternSet(styleIndex, palette, maxAniso) {
             const W = 2048, H = 256;
+            const buildStatic = !sharedRingStaticMaps[styleIndex];
             const makeCanvas = () => {
                 const c = document.createElement('canvas');
                 c.width = W;
                 c.height = H;
                 return { c, ctx: c.getContext('2d') };
             };
+            const noopCtx = {
+                fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1,
+                font: '', textAlign: '', textBaseline: '',
+                fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+                arc() {}, stroke() {}, fill() {}, fillText() {}, save() {}, restore() {}
+            };
 
             const albedo = makeCanvas();
-            const bump = makeCanvas();
-            const rough = makeCanvas();
-            const metal = makeCanvas();
+            const bump = buildStatic ? makeCanvas() : { c: null, ctx: noopCtx };
+            const rough = buildStatic ? makeCanvas() : { c: null, ctx: noopCtx };
+            const metal = buildStatic ? makeCanvas() : { c: null, ctx: noopCtx };
             const emissive = makeCanvas();
 
             albedo.ctx.fillStyle = palette.base;
@@ -1736,20 +1887,28 @@
                 return tex;
             };
 
+            if (buildStatic) {
+                sharedRingStaticMaps[styleIndex] = {
+                    bumpMap: toTex(bump.c, false),
+                    roughnessMap: toTex(rough.c, false),
+                    metalnessMap: toTex(metal.c, false)
+                };
+            }
+            const staticMaps = sharedRingStaticMaps[styleIndex];
             return {
                 map: toTex(albedo.c, true),
-                bumpMap: toTex(bump.c, false),
-                roughnessMap: toTex(rough.c, false),
-                metalnessMap: toTex(metal.c, false),
+                bumpMap: staticMaps.bumpMap,
+                roughnessMap: staticMaps.roughnessMap,
+                metalnessMap: staticMaps.metalnessMap,
                 emissiveMap: toTex(emissive.c, true)
             };
         }
 
         function disposeTextureSet(set) {
             if (!set) return;
-            Object.values(set).forEach((t) => {
-                if (t && t.dispose) t.dispose();
-            });
+            // 仅释放随主题变化的 map/emissiveMap；bump/roughness/metalness 跨主题共享缓存
+            if (set.map && set.map.dispose) set.map.dispose();
+            if (set.emissiveMap && set.emissiveMap.dispose) set.emissiveMap.dispose();
         }
 
         /**
@@ -1940,12 +2099,12 @@
             applyCameraViewOffset(window.innerWidth, window.innerHeight);
 
             renderer = new THREE.WebGLRenderer({
-                antialias: true,
+                antialias: false,
                 alpha: false,
-                preserveDrawingBuffer: true,
+                preserveDrawingBuffer: false,
                 powerPreference: 'high-performance'
             });
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_RENDER_DPR));
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
             renderer.toneMappingExposure = TONE_EXPOSURE;
@@ -2743,7 +2902,9 @@
                 btnPerf.setAttribute('aria-pressed', state.lowPower ? 'true' : 'false');
             }
             resetRenderBaseline();
+            ensureRenderLoop();
             if (!silent) {
+                scheduleSaveUserSettings(true);
                 showToast(state.lowPower ? '低占用模式已开启' : '低占用模式已关闭');
             }
         }
@@ -2752,13 +2913,37 @@
         window.addEventListener('mj-fullscreen-state', (e) => {
             const active = !!(e && e.detail && e.detail.active);
             state.hostFullscreen = active;
-            if (!active) resetRenderBaseline();
+            if (!active) {
+                resetRenderBaseline();
+                ensureRenderLoop();
+            }
         });
 
-        // 页面重新可见时重置时钟基准
+        // 页面重新可见时重置时钟基准并唤醒循环
         document.addEventListener('visibilitychange', () => {
-            if (!document.hidden) resetRenderBaseline();
+            if (!document.hidden) {
+                resetRenderBaseline();
+                ensureRenderLoop();
+            }
         });
+
+        // 监听 html/body 的 class 变更（兼容宿主同步、碎屏退出及 smoke.js 直接操作 classList）
+        if (typeof MutationObserver === 'function') {
+            const wakeOnClassChange = () => {
+                if (!shouldSuspendRendering()) {
+                    resetRenderBaseline();
+                    ensureRenderLoop();
+                }
+            };
+            const rootObs = new MutationObserver(wakeOnClassChange);
+            if (document.documentElement) {
+                rootObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+            }
+            const bodyObs = new MutationObserver(wakeOnClassChange);
+            if (document.body) {
+                bodyObs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+            }
+        }
 
         // 读取当前视差目标（优先 fx.js 的 window.__MJ_FX__.pointer，缺失时回退 mj-pointer 事件缓存）
         function readPointerTarget() {
@@ -2847,16 +3032,25 @@
         }
 
         // ============================================================
-        // 11. 主动画循环
+        // 11. 主动画循环（休眠时彻底停止 rAF 调度，0 空转开销）
         // ============================================================
-        function animate() {
-            requestAnimationFrame(animate);
+        let _rafId = null;
 
-            // 低占用 / 页面不可见时跳过渲染（rAF 继续运行以便检测恢复）
+        function ensureRenderLoop() {
+            if (_rafId !== null || !renderer) return;
+            if (shouldSuspendRendering()) return;
+            _rafId = requestAnimationFrame(animate);
+        }
+
+        function animate() {
+            _rafId = null;
+
+            // 低占用 / 页面不可见时彻底休眠，等待事件或 DOM 状态变化唤醒
             if (shouldSuspendRendering()) {
                 state.suspended = true;
                 return;
             }
+            _rafId = requestAnimationFrame(animate);
             if (state.suspended) {
                 state.suspended = false;
                 resetRenderBaseline();
@@ -2980,7 +3174,7 @@
             window.addEventListener('resize', () => {
                 const w = window.innerWidth;
                 const h = window.innerHeight;
-                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const dpr = Math.min(window.devicePixelRatio || 1, MAX_RENDER_DPR);
                 applyCameraViewOffset(w, h);
                 renderer.setPixelRatio(dpr);
                 renderer.setSize(w, h);
@@ -2997,7 +3191,10 @@
 
             // 主题切换
             document.querySelectorAll('.theme-btn').forEach((btn) => {
-                btn.addEventListener('click', () => applyTheme(btn.dataset.theme));
+                btn.addEventListener('click', () => {
+                    applyTheme(btn.dataset.theme);
+                    scheduleSaveUserSettings(true);
+                });
             });
 
             // 圆环数量滑块 (3~8)
@@ -3008,6 +3205,7 @@
                 state.ringCount = count;
                 ringValue.textContent = `${count} 环`;
                 buildRings(count);
+                scheduleSaveUserSettings(false);
             });
 
             // 旋转速度滑块
@@ -3016,6 +3214,7 @@
             speedSlider.addEventListener('input', (e) => {
                 state.speed = parseFloat(e.target.value);
                 speedValue.textContent = `${state.speed.toFixed(1)}x`;
+                scheduleSaveUserSettings(false);
             });
 
             // 辉光强度滑块
@@ -3025,6 +3224,7 @@
                 state.bloomStrength = parseFloat(e.target.value);
                 bloomPass.strength = state.bloomStrength;
                 bloomValue.textContent = state.bloomStrength.toFixed(2);
+                scheduleSaveUserSettings(false);
             });
 
             // 背景星云与星尘浓度滑块
@@ -3034,6 +3234,7 @@
                 const val = parseFloat(e.target.value);
                 bgValue.textContent = val.toFixed(2);
                 applyBgDensity(val);
+                scheduleSaveUserSettings(false);
             });
 
             // 神秘能量强度滑块
@@ -3043,6 +3244,7 @@
                 const val = parseFloat(e.target.value);
                 arcaneValue.textContent = val.toFixed(2);
                 applyArcaneIntensity(val);
+                scheduleSaveUserSettings(false);
             });
 
             // 暂停 / 继续
@@ -3055,8 +3257,11 @@
                 iconPause.classList.toggle('hidden', state.isPaused);
                 iconPlay.classList.toggle('hidden', !state.isPaused);
                 textPause.textContent = state.isPaused ? '继续' : '暂停';
-                // 手动暂停解除时重置时钟基准，避免恢复瞬间加速
-                if (!state.isPaused) resetRenderBaseline();
+                // 手动暂停解除时重置时钟基准并唤醒循环，避免恢复瞬间加速
+                if (!state.isPaused) {
+                    resetRenderBaseline();
+                    ensureRenderLoop();
+                }
             });
 
             // 复位视角
@@ -3366,14 +3571,18 @@
         // 13. 启动入口
         // ============================================================
         window.addEventListener('load', () => {
-            requestAnimationFrame(() => {
+            // 使用 setTimeout(..., 0) 替代 rAF 启动初始化：即使壁纸在最大化窗口遮挡下冷启动（document.hidden=true），
+            // 也能立即完成场景与 WebGL 上下文初始化（同时 ensureRenderLoop 仍保持休眠零空转）
+            setTimeout(() => {
+                loadUserSettings();
                 initScene();
-                animate();
+                syncControlPanelFromState();
+                ensureRenderLoop();
                 const loader = document.getElementById('loader');
                 if (loader) {
                     setTimeout(() => loader.classList.add('fade-out'), 200);
                 }
-            });
+            }, 0);
         });
     </script>
     <script src="./fx.js" defer></script>

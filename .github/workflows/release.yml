@@ -1,0 +1,91 @@
+name: Build & Release (Windows x64)
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Upload artifacts to GitHub Release (requires tag)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify version consistency (SSOT)
+        shell: pwsh
+        run: |
+          node scripts/sync-version.js --check
+          $pkgVer = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "VERSION=$pkgVer" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $tagVer = $env:GITHUB_REF_NAME -replace '^v', ''
+            if ($tagVer -ne $pkgVer) {
+              throw "Git tag ($tagVer) does not match package.json version ($pkgVer)"
+            }
+          }
+
+      - name: Build native host & MSI installer
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/build-msi.ps1
+
+      - name: Build Setup EXE bootstrapper
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/build-setup.ps1
+
+      - name: Verify Setup EXE & embedded MSI (27 checks)
+        shell: pwsh
+        run: node scripts/verify-setup.js
+
+      - name: Prepare Release assets & SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $v = $env:VERSION
+          $out = "release/github"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $setupSrc = "release/秘境星仪-$v-x64-安装.exe"
+          $msiSrc = "release/秘境星仪-$v-x64.msi"
+          $setupDst = "$out/MijingXingyi-$v-x64-Setup.exe"
+          $msiDst = "$out/MijingXingyi-$v-x64.msi"
+          Copy-Item -LiteralPath $setupSrc -Destination $setupDst -Force
+          Copy-Item -LiteralPath $msiSrc -Destination $msiDst -Force
+
+          $hSetup = (Get-FileHash -LiteralPath $setupDst -Algorithm SHA256).Hash.ToLowerInvariant()
+          $hMsi = (Get-FileHash -LiteralPath $msiDst -Algorithm SHA256).Hash.ToLowerInvariant()
+          $lines = @(
+            "$hSetup  MijingXingyi-$v-x64-Setup.exe",
+            "$hMsi  MijingXingyi-$v-x64.msi"
+          )
+          [System.IO.File]::WriteAllText("$out/SHA256SUMS.txt", ($lines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+          Get-Content "$out/SHA256SUMS.txt"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mijing-xingyi-v${{ env.VERSION }}-win-x64
+          path: release/github/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release/github/MijingXingyi-${{ env.VERSION }}-x64-Setup.exe
+            release/github/MijingXingyi-${{ env.VERSION }}-x64.msi
+            release/github/SHA256SUMS.txt
