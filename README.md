@@ -6,7 +6,7 @@
 
 - **GitHub 仓库**：<https://github.com/ZTxxxx42/mijing-xingyi>
 - **版本发布页**：<https://github.com/ZTxxxx42/mijing-xingyi/releases>
-- **当前版本**：`v2.4.0`（支持自动更新、4 套主题 M4A 配乐、Phase 3 视觉升级与 Wallpaper Engine 导出）
+- **当前版本**：`v2.5.0`（支持自动更新、4 套主题 M4A 配乐、Phase 3 视觉升级与 Wallpaper Engine 导出）
 
 ---
 
@@ -64,23 +64,23 @@
 
 ## 下载与安装
 
-最新安装包位于 [GitHub Releases](https://github.com/ZTxxxx42/mijing-xingyi/releases) 或本地构建目录 `release\`（含 4 套主题 M4A 音频后的 `v2.4.0` 构建体积约 9 MB，仍远小于早期 Electron v1.3.1 的约 106.9 MB）：
+最新安装包位于 [GitHub Releases](https://github.com/ZTxxxx42/mijing-xingyi/releases) 或本地构建目录 `release\`（含 4 套主题 M4A 音频后的 `v2.5.0` 构建体积约 9 MB，仍远小于早期 Electron v1.3.1 的约 106.9 MB）：
 
 | 文件 | 体积（当前构建） | 说明 |
 | --- | --- | --- |
-| `release\秘境星仪-2.4.0-x64-安装.exe`（推荐） | 9,659,392 字节（约 9.21 MiB） | 带金色应用图标，双击进入黑金星轨自定义安装向导（环境准备 → 安装选项 → 部署完成） |
-| `release\秘境星仪-2.4.0-x64.msi` | 9,482,240 字节（约 9.04 MiB） | 标准 WiX 中文 MSI 安装包，适合静默部署或企业分发 |
+| `release\秘境星仪-2.5.0-x64-安装.exe`（推荐） | 9,659,392 字节（约 9.21 MiB） | 带金色应用图标，双击进入黑金星轨自定义安装向导（环境准备 → 安装选项 → 部署完成） |
+| `release\秘境星仪-2.5.0-x64.msi` | 9,482,240 字节（约 9.04 MiB） | 标准 WiX 中文 MSI 安装包，适合静默部署或企业分发 |
 
-- **安装方式**：当前用户安装（`perUser`），无需管理员权限，默认目录 `%LOCALAPPDATA%\Programs\秘境星仪`，自动创建桌面与开始菜单快捷方式。
+- **安装方式**：当前用户安装（`perUser`），无需管理员权限，默认目录 `%LOCALAPPDATA%\Programs\秘境星仪`（可在安装向导第 2 步点击「更改…」自由选择其他盘符/目录，亦支持命令行 `INSTALLDIR=D:\路径`），自动创建桌面与开始菜单快捷方式；后续自动更新会沿用已选目录。
 - **静默安装 / 卸载**：
   ```powershell
   # 静默安装
-  .\release\秘境星仪-2.4.0-x64-安装.exe /quiet /norestart
+  .\release\秘境星仪-2.5.0-x64-安装.exe /quiet /norestart
 
   # 卸载（当前 ProductCode）
-  msiexec /x {AC439291-F14B-4C8C-9F0A-6AB414E2E81B} /qn
+  msiexec /x {3A7211AA-D9DA-4960-92E4-5D1471E57A9C} /qn
   ```
-- **从旧版升级**：沿用 `UpgradeCode {3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`，可直接覆盖升级 `v1.x` / `v2.0.0` / `v2.1.x` / `v2.2.0` / `v2.3.0`，自动保留开机自启与用户数据。
+- **从旧版升级**：沿用 `UpgradeCode {3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`，可直接覆盖升级 `v1.x` / `v2.0.0` / `v2.1.x` / `v2.2.0` / `v2.3.0` / `v2.4.0`，自动保留开机自启与用户数据。
 - **未签名提示**：安装包未做代码签名，首次运行时如遇 SmartScreen 提示，点击「更多信息 → 仍要运行」即可。
 
 ---

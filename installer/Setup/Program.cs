@@ -27,12 +27,12 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("秘境星仪 安装程序")]
-[assembly: AssemblyDescription("秘境星仪 2.4.0 安装引导程序（内嵌 MSI 安装包）")]
+[assembly: AssemblyDescription("秘境星仪 2.5.0 安装引导程序（内嵌 MSI 安装包）")]
 [assembly: AssemblyCompany("秘境星仪")]
 [assembly: AssemblyProduct("秘境星仪")]
 [assembly: AssemblyCopyright("Copyright © 2026 秘境星仪")]
-[assembly: AssemblyVersion("2.4.0.0")]
-[assembly: AssemblyFileVersion("2.4.0.0")]
+[assembly: AssemblyVersion("2.5.0.0")]
+[assembly: AssemblyFileVersion("2.5.0.0")]
 [assembly: ComVisible(false)]
 
 namespace MijingXingyi.Setup
@@ -121,8 +121,58 @@ namespace MijingXingyi.Setup
 
         internal static string GetDefaultInstallDir()
         {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\MijingXingyi"))
+                {
+                    if (key != null)
+                    {
+                        object v = key.GetValue("InstallDir");
+                        if (v != null)
+                        {
+                            string s = v.ToString().Trim().TrimEnd('\\');
+                            if (!string.IsNullOrEmpty(s) && Path.IsPathRooted(s)) return s;
+                        }
+                    }
+                }
+            }
+            catch { }
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             return Path.Combine(local, "Programs", "秘境星仪");
+        }
+
+        internal static string NormalizeInstallDir(string chosenPath)
+        {
+            if (string.IsNullOrEmpty(chosenPath)) return GetDefaultInstallDir();
+            string s = chosenPath.Trim();
+            if (s.Length == 0) return GetDefaultInstallDir();
+            string full = Path.GetFullPath(s);
+            string root = Path.GetPathRoot(full);
+            if (!string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
+            {
+                full = full.TrimEnd('\\', '/');
+            }
+            if (!full.EndsWith("\\秘境星仪", StringComparison.OrdinalIgnoreCase) &&
+                !full.EndsWith("/秘境星仪", StringComparison.OrdinalIgnoreCase))
+            {
+                full = Path.Combine(full, "秘境星仪");
+            }
+            return full;
+        }
+
+        internal static string FormatMsiDirArg(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return "";
+            string clean = dir.Trim().Replace("\"", "");
+            if (clean.Length == 0) return "";
+            string root = Path.GetPathRoot(clean);
+            if (string.Equals(clean, root, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!clean.EndsWith("\\")) clean += "\\";
+                return " INSTALLDIR=\"" + clean + "\\\"";
+            }
+            clean = clean.TrimEnd('\\', '/');
+            return " INSTALLDIR=\"" + clean + "\"";
         }
     }
 
@@ -153,7 +203,7 @@ namespace MijingXingyi.Setup
         private readonly bool osOk;
         private readonly bool netOk;
         private readonly string wv2Version;
-        private readonly string installDir;
+        private string installDir;
 
         private int currentStep; // 0 = 欢迎与环境, 1 = 安装选项, 2 = 安装进度/完成
         private float stepAnim = 1f;
@@ -174,7 +224,7 @@ namespace MijingXingyi.Setup
         // 进程退出码：成功/用户取消为 0；失败为 msiexec 返回码（或 1）；需要重启时为 3010/1641
         public int ExitCode = 0;
 
-        private int hoverTarget = -1; // 0=close, 1=min, 2=primary, 3=secondary, 4=chkLaunch, 5=chkSilent, 6=wv2Link
+        private int hoverTarget = -1; // 0=close, 1=min, 2=primary, 3=secondary, 4=chkLaunch, 5=chkSilent, 6=wv2Link, 7=browseDir
         private System.Windows.Forms.Timer animTimer;
         private StarDot[] stars;
         private Icon appIcon;
@@ -183,6 +233,7 @@ namespace MijingXingyi.Setup
         private Rectangle rcMin = new Rectangle(690, 14, 26, 26);
         private Rectangle rcPrimary = new Rectangle(584, 414, 144, 38);
         private Rectangle rcSecondary = new Rectangle(482, 414, 92, 38);
+        private Rectangle rcBrowseDir = new Rectangle(646, 159, 64, 26);
         private Rectangle rcChkLaunch = new Rectangle(286, 276, 442, 38);
         private Rectangle rcChkSilent = new Rectangle(286, 322, 442, 38);
         private Rectangle rcWv2Link = new Rectangle(570, 294, 142, 24);
@@ -300,12 +351,13 @@ namespace MijingXingyi.Setup
             GoToStep(2);
 
             bool useSilent = optQuickSilent;
+            string targetDir = installDir;
             Thread worker = new Thread(delegate()
             {
                 try
                 {
                     // 勾选「快速静默安装」→ /qn；未勾选 → /passive（仅 msiexec 进度条，不弹官方交互向导，避免双界面）
-                    string switches = useSilent ? " /qn /norestart" : " /passive /norestart";
+                    string switches = (useSilent ? " /qn /norestart" : " /passive /norestart") + EnvChecker.FormatMsiDirArg(targetDir);
                     string errText;
                     int code = Program.RunMsiInstall(switches, delegate(string status, float prog)
                     {
@@ -475,6 +527,7 @@ namespace MijingXingyi.Setup
             if (currentStep == 0 && string.IsNullOrEmpty(wv2Version) && rcWv2Link.Contains(p)) return 6;
             if (currentStep == 1)
             {
+                if (rcBrowseDir.Contains(p)) return 7;
                 if (rcChkLaunch.Contains(p)) return 4;
                 if (rcChkSilent.Contains(p)) return 5;
             }
@@ -504,6 +557,10 @@ namespace MijingXingyi.Setup
                     Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/") { UseShellExecute = true });
                 }
                 catch { }
+            }
+            else if (hit == 7)
+            {
+                ChooseInstallDir();
             }
             else if (hit == 4)
             {
@@ -684,7 +741,7 @@ namespace MijingXingyi.Setup
                 g.DrawPath(bpen, bp);
                 sf.Alignment = StringAlignment.Center;
                 sf.LineAlignment = StringAlignment.Center;
-                g.DrawString("v2.4.0 · x64", fb, fbt, badge, sf);
+                g.DrawString("v2.5.0 · x64", fb, fbt, badge, sf);
             }
         }
 
@@ -818,6 +875,47 @@ namespace MijingXingyi.Setup
             }
         }
 
+        private void ChooseInstallDir()
+        {
+            using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = "请选择 秘境星仪 的安装目录（若末尾不是“秘境星仪”，将自动创建子目录）";
+                dlg.ShowNewFolderButton = true;
+                try
+                {
+                    if (Directory.Exists(installDir))
+                    {
+                        dlg.SelectedPath = installDir;
+                    }
+                    else
+                    {
+                        string parent = Path.GetDirectoryName(installDir);
+                        if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent))
+                        {
+                            dlg.SelectedPath = parent;
+                        }
+                    }
+                }
+                catch { }
+
+                if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(dlg.SelectedPath))
+                {
+                    try
+                    {
+                        installDir = EnvChecker.NormalizeInstallDir(dlg.SelectedPath);
+                        Invalidate();
+                    }
+                    catch (Exception ex)
+                    {
+                        NativeMethods.MessageBoxW(Handle,
+                            "所选目录无效：" + ex.Message,
+                            Program.AppTitle,
+                            NativeMethods.MB_OK | NativeMethods.MB_ICONWARNING | NativeMethods.MB_SETFOREGROUND);
+                    }
+                }
+            }
+        }
+
         private void DrawStepOptions(Graphics g, int alpha)
         {
             using (Font fH = new Font("Microsoft YaHei UI", 16f, FontStyle.Bold))
@@ -833,24 +931,45 @@ namespace MijingXingyi.Setup
 
             // 安装摘要卡片
             DrawCard(g, new Rectangle(286, 148, 442, 112), alpha);
-            DrawInfoLine(g, 304, 164, "安装目录", installDir, alpha);
-            DrawInfoLine(g, 304, 196, "安装范围", "仅当前用户（免管理员提权）", alpha);
-            DrawInfoLine(g, 304, 228, "快捷方式", "自动创建桌面与开始菜单入口", alpha);
+            DrawInfoLine(g, 304, 164, "安装目录", installDir, alpha, 248);
+            DrawInlineButton(g, rcBrowseDir, "更改…", hoverTarget == 7, alpha);
+            DrawInfoLine(g, 304, 196, "安装范围", "仅当前用户（免管理员提权）", alpha, 326);
+            DrawInfoLine(g, 304, 228, "快捷方式", "自动创建桌面与开始菜单入口", alpha, 326);
 
             // 可切换选项卡片
             DrawToggleRow(g, rcChkLaunch, optLaunch, "安装完成后立即启动 秘境星仪", hoverTarget == 4, alpha);
             DrawToggleRow(g, rcChkSilent, optQuickSilent, "快速静默安装（使用当前引导界面进度条）", hoverTarget == 5, alpha);
         }
 
-        private void DrawInfoLine(Graphics g, int x, int y, string k, string v, int alpha)
+        private void DrawInlineButton(Graphics g, Rectangle rc, string text, bool hovered, int alpha)
+        {
+            using (GraphicsPath gp = CreateRoundedRect(rc, 6))
+            using (SolidBrush bg = new SolidBrush(Color.FromArgb(hovered ? 48 : 26, 245, 189, 86)))
+            using (Pen pen = new Pen(Color.FromArgb(Math.Min(alpha, hovered ? 190 : 120), goldMain), 1f))
+            using (Font f = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Bold))
+            using (SolidBrush tb = new SolidBrush(Color.FromArgb(alpha, goldSoft)))
+            using (StringFormat sf = new StringFormat())
+            {
+                g.FillPath(bg, gp);
+                g.DrawPath(pen, gp);
+                sf.Alignment = StringAlignment.Center;
+                sf.LineAlignment = StringAlignment.Center;
+                g.DrawString(text, f, tb, rc, sf);
+            }
+        }
+
+        private void DrawInfoLine(Graphics g, int x, int y, string k, string v, int alpha, int maxValWidth)
         {
             using (Font fk = new Font("Microsoft YaHei UI", 8.8f))
             using (SolidBrush bk = new SolidBrush(Color.FromArgb(alpha, textMuted)))
             using (Font fv = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold))
             using (SolidBrush bv = new SolidBrush(Color.FromArgb(alpha, textPrimary)))
+            using (StringFormat sf = new StringFormat())
             {
+                sf.Trimming = StringTrimming.EllipsisPath;
+                sf.FormatFlags = StringFormatFlags.NoWrap;
                 g.DrawString(k, fk, bk, x, y);
-                g.DrawString(v, fv, bv, new RectangleF(x + 86, y - 1, 326, 22));
+                g.DrawString(v, fv, bv, new RectangleF(x + 86, y - 1, maxValWidth, 22), sf);
             }
         }
 
@@ -1097,8 +1216,8 @@ namespace MijingXingyi.Setup
     internal static class Program
     {
         private const string ResourceName = "MijingXingyiSetup.EmbeddedMsi";
-        private const string MsiFileName = "秘境星仪-2.4.0-x64.msi";
-        private const string TempMsiFileName = "MijingXingyi-2.4.0-x64.msi";
+        private const string MsiFileName = "秘境星仪-2.5.0-x64.msi";
+        private const string TempMsiFileName = "MijingXingyi-2.5.0-x64.msi";
         internal const string AppTitle = "秘境星仪 安装程序";
 
         internal delegate void ProgressCallback(string status, float progress);
@@ -1196,6 +1315,17 @@ namespace MijingXingyi.Setup
                 {
                     switches.Append(" /norestart");
                 }
+                else if (a.StartsWith("installdir=") || a.StartsWith("/dir="))
+                {
+                    int eq = args[i].IndexOf('=');
+                    string val = eq >= 0 ? args[i].Substring(eq + 1).Trim().Trim('"') : "";
+                    if (string.IsNullOrEmpty(val) || !Path.IsPathRooted(val))
+                    {
+                        Console.Error.WriteLine("错误：INSTALLDIR 必须是有效的绝对路径。");
+                        return 2;
+                    }
+                    switches.Append(EnvChecker.FormatMsiDirArg(val));
+                }
                 else
                 {
                     string msg = "不支持的参数：" + args[i] + "（可用参数：/quiet、/passive、/norestart、--extract <目录>、--sha256）";
@@ -1266,14 +1396,14 @@ namespace MijingXingyi.Setup
 
         private static void PrintUsage()
         {
-            Console.WriteLine(AppTitle + " 2.4.0");
+            Console.WriteLine(AppTitle + " 2.5.0");
             Console.WriteLine("用法：");
-            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe                启动黑金星轨安装引导向导");
-            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe /quiet         静默安装（透传 msiexec）");
-            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe /passive       仅进度条安装");
-            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe /quiet /norestart  静默安装且禁止自动重启");
-            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe --extract <目录>  仅释放内嵌 MSI，不安装");
-            Console.WriteLine("  秘境星仪-2.4.0-x64-安装.exe --sha256       输出内嵌 MSI 的 SHA256");
+            Console.WriteLine("  秘境星仪-2.5.0-x64-安装.exe                启动黑金星轨安装引导向导");
+            Console.WriteLine("  秘境星仪-2.5.0-x64-安装.exe /quiet         静默安装（透传 msiexec）");
+            Console.WriteLine("  秘境星仪-2.5.0-x64-安装.exe /passive       仅进度条安装");
+            Console.WriteLine("  秘境星仪-2.5.0-x64-安装.exe /quiet /norestart  静默安装且禁止自动重启");
+            Console.WriteLine("  秘境星仪-2.5.0-x64-安装.exe --extract <目录>  仅释放内嵌 MSI，不安装");
+            Console.WriteLine("  秘境星仪-2.5.0-x64-安装.exe --sha256       输出内嵌 MSI 的 SHA256");
         }
 
         private static byte[] ReadEmbeddedMsi()

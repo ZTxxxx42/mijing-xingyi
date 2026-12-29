@@ -19,7 +19,7 @@ namespace MijingXingyi
 {
     internal static class Program
     {
-        internal const string APP_VERSION = "2.4.0";
+        internal const string APP_VERSION = "2.5.0";
         private const string APP_TITLE = "秘境星仪";
         private const string MUTEX_NAME = "Local\\MijingXingyi_SingleInstance";
         private const string ACTIVATE_EVENT_NAME = "Local\\MijingXingyi_Activate";
@@ -332,9 +332,27 @@ namespace MijingXingyi
             try
             {
                 string msiexec = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
+                string msiArgs = "/i \"" + msiPath.Replace("\"", "") + "\" /qn /norestart";
+                try
+                {
+                    string installDir = null;
+                    using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\MijingXingyi"))
+                    {
+                        if (k != null)
+                        {
+                            object v = k.GetValue("InstallDir");
+                            if (v != null) installDir = v.ToString().Trim().TrimEnd('\\', '/');
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(installDir) && Path.IsPathRooted(installDir))
+                    {
+                        msiArgs += " INSTALLDIR=\"" + installDir.Replace("\"", "") + "\"";
+                    }
+                }
+                catch (Exception) { }
                 ProcessStartInfo psi = new ProcessStartInfo();
                 psi.FileName = msiexec;
-                psi.Arguments = "/i \"" + msiPath.Replace("\"", "") + "\" /qn /norestart";
+                psi.Arguments = msiArgs;
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 psi.WindowStyle = ProcessWindowStyle.Hidden;

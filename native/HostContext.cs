@@ -2053,10 +2053,27 @@ namespace MijingXingyi
             string restartExe = exePath;
             try
             {
-                string installedExe = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Programs", "秘境星仪", "秘境星仪.exe");
-                if (File.Exists(installedExe)) restartExe = installedExe;
+                string regDir = null;
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\MijingXingyi"))
+                {
+                    if (k != null)
+                    {
+                        object v = k.GetValue("InstallDir");
+                        if (v != null) regDir = v.ToString().Trim();
+                    }
+                }
+                if (!string.IsNullOrEmpty(regDir))
+                {
+                    string regExe = Path.Combine(regDir, "秘境星仪.exe");
+                    if (File.Exists(regExe)) restartExe = regExe;
+                }
+                else
+                {
+                    string installedExe = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "Programs", "秘境星仪", "秘境星仪.exe");
+                    if (File.Exists(installedExe)) restartExe = installedExe;
+                }
             }
             catch (Exception) { }
             string logPath = Path.Combine(um.UpdatesDir, "install.log");

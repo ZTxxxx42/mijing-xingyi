@@ -11,10 +11,10 @@
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
      xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
-  <Product Id="{AC439291-F14B-4C8C-9F0A-6AB414E2E81B}" Name="秘境星仪"
+  <Product Id="{3A7211AA-D9DA-4960-92E4-5D1471E57A9C}" Name="秘境星仪"
            Language="2052"
            Codepage="936"
-           Version="2.4.0"
+           Version="2.5.0"
            Manufacturer="秘境星仪"
            UpgradeCode="{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}">
 
@@ -25,7 +25,7 @@
              Platform="x64"
              Languages="2052"
              SummaryCodepage="936"
-             Description="秘境星仪 2.4.0 安装程序"
+             Description="秘境星仪 2.5.0 安装程序"
              Comments="秘境星仪 — 桌面 3D 动态壁纸应用" />
 
     <!-- 从 Electron 1.x（同 UpgradeCode，Version 1.3.1）或 2.0.0 / 2.1.0 / 2.1.1 / 2.2.0 升级时自动移除旧版本（MajorUpgrade：新 ProductCode + 更高 Version 即可） -->
