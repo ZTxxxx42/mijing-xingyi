@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 冒烟测试（原生宿主版 2.2.0）：启动 dist\秘境星仪\秘境星仪.exe，通过 CDP 验证：
+ * 冒烟测试（原生宿主版 2.3.0）：启动 dist\秘境星仪\秘境星仪.exe，通过 CDP 验证：
  *   - 页面以 https://app.local/index.html 加载、标题正确
  *   - reload 后 preload 仍被注入（文档创建脚本），无 JS 异常 / console error / log error
  *   - 无网络失败、无 4xx/5xx 响应，favicon.ico 返回 200
@@ -1081,9 +1081,23 @@ const FULLSCREEN_PAUSE_PROBE_EXPR = `(async () => {
     rafCount: 0,
     restored: false,
     error: null,
+    // 诊断：探测窗口内 html class 变化与 mj-fullscreen-state 事件（宿主误发 fullscreenApp 时用于定位）
+    dbgClassLog: [],
+    dbgEvents: [],
   };
   const root = document.documentElement;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const dbgT0 = Math.round(performance.now());
+  let dbgLastCls = root.className;
+  const dbgMo = typeof MutationObserver === 'function' ? new MutationObserver(() => {
+    if (root.className !== dbgLastCls) {
+      out.dbgClassLog.push({ t: Math.round(performance.now()) - dbgT0, cls: root.className });
+      dbgLastCls = root.className;
+    }
+  }) : null;
+  if (dbgMo) dbgMo.observe(root, { attributes: true, attributeFilter: ['class'] });
+  const dbgOnFs = (e) => out.dbgEvents.push({ t: Math.round(performance.now()) - dbgT0, d: e && e.detail });
+  window.addEventListener('mj-fullscreen-state', dbgOnFs);
   try {
     out.classBefore = root.classList.contains('mj-fullscreen-app');
     out.lowPowerOn = !root.classList.contains('mj-power-off');
@@ -1127,6 +1141,7 @@ const FULLSCREEN_PAUSE_PROBE_EXPR = `(async () => {
     } catch (e) {
       out.error = (out.error ? out.error + '; ' : '') + 'restore: ' + String(e && e.message || e);
     }
+    try { if (dbgMo) dbgMo.disconnect(); window.removeEventListener('mj-fullscreen-state', dbgOnFs); } catch (e) { /* ignore */ }
   }
   return JSON.stringify(out);
 })()`;
@@ -1213,7 +1228,7 @@ const UPDATE_UI_PROBE_EXPR = `(async () => {
   const base = (over) => Object.assign({
     type: 'updateStatus',
     state: 'idle',
-    currentVersion: '2.2.0',
+    currentVersion: '2.3.0',
     version: '',
     tag: '',
     notesUrl: '',
@@ -1291,7 +1306,17 @@ const UPDATE_UI_PROBE_EXPR = `(async () => {
       toggleHitInfo: hitInfo,
     };
   };
-  const out = { steps: {}, wins: [], dispatchErrors: [], restored: false, error: null };
+  const out = { steps: {}, wins: [], dispatchErrors: [], restored: false, consoleWasHidden: false, error: null };
+  // 控制台空闲 4s 后由 preload 自动加 xg-console-hidden（wrapper 上 opacity 0 / visibility hidden /
+  // pointer-events none，visibility 继承导致更新区和按钮命中全部失效）。探针开始时若处于隐藏态，
+  // 临时移除该 class 后再快照，finally 中恢复原状，避免干扰后续检查与真实显示状态。
+  const panelEl = $('control-panel');
+  const consoleWrap = panelEl ? panelEl.parentElement : null;
+  if (consoleWrap && consoleWrap.classList.contains('xg-console-hidden')) {
+    out.consoleWasHidden = true;
+    consoleWrap.classList.remove('xg-console-hidden');
+    await sleep(80);
+  }
   const onError = (ev) => out.wins.push(String(ev && (ev.message || ev.error) || ev));
   const onRej = (ev) => out.wins.push('unhandledrejection: ' + String(ev && (ev.reason && (ev.reason.message || ev.reason) || ev)));
   window.addEventListener('error', onError);
@@ -1302,32 +1327,28 @@ const UPDATE_UI_PROBE_EXPR = `(async () => {
     version: '9.9.9',
     tag: 'v9.9.9',
   };
+  // 同步派发并立即快照（renderUpdateStatus 为同步执行），避免与宿主随后推送的真实
+  // disabled 状态交错导致偶发隐藏（宿主推送是异步的）。
+  const apply = (over) => {
+    out.dispatchErrors.push(dispatch(base(over)));
+    return snap();
+  };
   try {
     out.steps.disabledBefore = snap();
-    out.dispatchErrors.push(dispatch(base(Object.assign({}, note, {
+    out.steps.available = apply(Object.assign({}, note, {
       state: 'available', progress: 0, downloaded: 0, total: 12288,
-    }))));
-    await sleep(120);
-    out.steps.available = snap();
-    out.dispatchErrors.push(dispatch(base(Object.assign({}, note, {
+    }));
+    out.steps.downloading = apply(Object.assign({}, note, {
       state: 'downloading', progress: 42, downloaded: 5161, total: 12288,
-    }))));
-    await sleep(120);
-    out.steps.downloading = snap();
-    out.dispatchErrors.push(dispatch(base(Object.assign({}, note, {
+    }));
+    out.steps.ready = apply(Object.assign({}, note, {
       state: 'ready', progress: 100, downloaded: 12288, total: 12288,
-    }))));
-    await sleep(120);
-    out.steps.ready = snap();
-    out.dispatchErrors.push(dispatch(base(Object.assign({}, note, {
+    }));
+    out.steps.error = apply(Object.assign({}, note, {
       state: 'error', progress: 0, downloaded: 0, total: 12288,
       error: '安装包校验失败，已取消更新', errorCode: 'sha_mismatch',
-    }))));
-    await sleep(120);
-    out.steps.error = snap();
-    out.dispatchErrors.push(dispatch(base({ state: 'disabled', autoCheck: false })));
-    await sleep(150);
-    out.steps.disabledAfter = snap();
+    }));
+    out.steps.disabledAfter = apply({ state: 'disabled', autoCheck: false });
     out.restored = out.steps.disabledAfter.sectionVisible === false;
   } catch (e) {
     out.error = String(e && e.message || e);
@@ -1340,6 +1361,7 @@ const UPDATE_UI_PROBE_EXPR = `(async () => {
         dispatch(base({ state: 'disabled', autoCheck: false }));
         await sleep(150);
       }
+      if (out.consoleWasHidden && consoleWrap) consoleWrap.classList.add('xg-console-hidden');
     } catch (e) { /* 忽略恢复失败 */ }
   }
   return JSON.stringify(out);

@@ -672,8 +672,8 @@ namespace MijingXingyi
                     StartInput();
                     SendShown();
                     StartFullscreenTimer();
-                    // 附着成功后重置补发标记：下一轮 state 重新下发 cursorSetting / fullscreenApp
-                    ResetPageStateFlags();
+                    // 不在此处重置补发标记：新文档 preload 的首次 state 可能早于 attach 到达并已完成下发，
+                    // 再次重置会导致下一次 state（如控制台自动隐藏）重复下发 cursorSetting / fullscreenApp
                     Log.Info("[wallpaper] attach " + info.ToJson(true, v.Reasons));
                 }
                 else
@@ -901,7 +901,9 @@ namespace MijingXingyi
         {
             // 成功导航：重置重建退避计数
             rebuildFailCount = 0;
-            ResetPageStateFlags();
+            // 不在此处重置补发标记：新文档 preload 的首次 state 可能早于导航完成事件到达，
+            // 此时宿主已完成下发；若再次重置，下一次 state 会重复下发 cursorSetting / fullscreenApp
+            //（导致页面合成全屏类被移除、光标事件重复派发等状态抖动）。补发标记仅在导航开始 / 重建时重置。
             // 对应旧 did-finish-load：若已挂载则再次触发页面控制台显示计时
             if (attached && !Exiting && IsCurrent(form)) SendShown();
         }

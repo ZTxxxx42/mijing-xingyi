@@ -994,6 +994,9 @@ const UPDATE_STATE_EXPR = `(function () {
   var host = window.__MJ_HOST__ || null;
   var upd = host && host.update ? host.update : null;
   var section = document.getElementById('update-section');
+  var panel = document.getElementById('control-panel');
+  var consoleWrap = panel ? panel.parentElement : null;
+  var consoleHidden = !!(consoleWrap && consoleWrap.classList.contains('xg-console-hidden'));
   var fill = document.getElementById('update-progress-fill');
   var wrap = document.getElementById('update-progress-wrap');
   var banner = document.getElementById('update-banner');
@@ -1003,6 +1006,7 @@ const UPDATE_STATE_EXPR = `(function () {
   var wrapRect = wrap ? wrap.getBoundingClientRect() : null;
   var out = {
     hostPresent: !!host,
+    consoleHidden: consoleHidden,
     update: upd ? {
       type: upd.type || null,
       state: upd.state,
@@ -1038,10 +1042,34 @@ const UPDATE_STATE_EXPR = `(function () {
   return JSON.stringify(out);
 })()`;
 
-async function evalUpdateState(cdp) {
+async function evalUpdateStateRaw(cdp) {
   const raw = await smoke.evalPage(cdp, UPDATE_STATE_EXPR);
   if (typeof raw === 'string') return JSON.parse(raw);
   return raw;
+}
+
+// 控制台空闲 4s 后会自动隐藏（wrapper 加 xg-console-hidden，visibility 继承为 hidden），
+// 属于预期的 UI 行为而非更新面板状态。DOM 断言前临时移除该类并等待过渡生效，避免误报 visible:false。
+async function revealConsole(cdp) {
+  await smoke.evalPage(cdp, `(function () {
+    var p = document.getElementById('control-panel');
+    var w = p ? p.parentElement : null;
+    if (w && w.classList.contains('xg-console-hidden')) {
+      w.classList.remove('xg-console-hidden');
+      return 'revealed';
+    }
+    return 'already-visible';
+  })()`);
+}
+
+async function evalUpdateState(cdp) {
+  let snap = await evalUpdateStateRaw(cdp);
+  if (snap && snap.consoleHidden) {
+    await revealConsole(cdp);
+    await sleep(120);
+    snap = await evalUpdateStateRaw(cdp);
+  }
+  return snap;
 }
 
 async function postUpdateMessage(cdp, msg) {
