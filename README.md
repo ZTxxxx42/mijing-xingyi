@@ -2,9 +2,9 @@
 
 将 Gemini Canvas 产物「星轨 · 秘境星仪 3D 动态壁纸」（Three.js 单页应用）离线化，并封装为 Windows x64 原生桌面应用与 MSI 安装包。启动后以**桌面壁纸模式**运行：铺满主屏、位于桌面图标下方、不占任务栏、不进 Alt-Tab，类似 Wallpaper Engine。
 
-v2.0.0 起，应用已从 Electron 全面重构为**极小的 C# 原生宿主（.NET Framework 4.8）+ 系统 WebView2 运行时**。当前版本为 **v2.3.0**，其 MSI 安装包约 1.50 MB（另有内嵌同一 MSI、带金色应用图标与黑金星轨自定义安装向导的 EXE 安装引导程序约 1.67 MB），不再随包分发整套 Chromium/Node.js，也不需要 Node.js 或 Visual Studio 才能构建。v2.3.0 引入**自动更新与更新提示**：后台检查 GitHub Releases 最新版本，发现新版本后在控制台更新区、更新横幅与托盘菜单 / 气泡提示，可一键下载 `MijingXingyi-<ver>-x64.msi` 并以 `SHA256SUMS.txt` 校验后静默安装；同时沿用 v2.2.0「黑曜鎏金」整体打磨：黑曜鎏金系统光标（桌面端可开关、退出自动恢复）、构图与光影重构、金尘 / 呼吸 / 3D 视差与暗角、低占用与前台全屏自动暂停、碎屏动画润色，以及首次使用引导卡片、主题色鼠标光轨 / 微准星与点击特效、主题星盘自定义光标（独立浏览器预览自绘星盘光标 + 宿主交互命中区星盘叠加）、碎屏退出动画与自绘安装向导。
+v2.0.0 起，应用已从 Electron 全面重构为**极小的 C# 原生宿主（.NET Framework 4.8）+ 系统 WebView2 运行时**。当前已发布版本为 **v2.3.0**，其 MSI 安装包约 1.50 MB（另有内嵌同一 MSI、带金色应用图标与黑金星轨自定义安装向导的 EXE 安装引导程序约 1.67 MB），不再随包分发整套 Chromium/Node.js，也不需要 Node.js 或 Visual Studio 才能构建。v2.3.0 引入**自动更新与更新提示**：后台检查 GitHub Releases 最新版本，发现新版本后在控制台更新区、更新横幅与托盘菜单 / 气泡提示，可一键下载 `MijingXingyi-<ver>-x64.msi` 并以 `SHA256SUMS.txt` 校验后静默安装；同时沿用 v2.2.0「黑曜鎏金」整体打磨：黑曜鎏金系统光标（桌面端可开关、退出自动恢复）、构图与光影重构、金尘 / 呼吸 / 3D 视差与暗角、低占用与前台全屏自动暂停、碎屏动画润色，以及首次使用引导卡片、主题色鼠标光轨 / 微准星与点击特效、主题星盘自定义光标（独立浏览器预览自绘星盘光标 + 宿主交互命中区星盘叠加）、碎屏退出动画与自绘安装向导。
 
-> **v2.3.0（自动更新与更新提示，当前版本）**：MSI 约 1.50 MB、EXE 安装引导程序约 1.67 MB，均已重新打包；新 ProductCode `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}`，支持从 v1.x / 2.0.0 / 2.1.0 / 2.1.1 / 2.2.0 直接升级（v2.2.0 ProductCode 历史值 `{ADCAC6B4-E731-44C3-A425-EF91435FE3D1}`）。v2.3.0 取代 v2.2.0：v2.2.0 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.2.0 页面。下载与安装请以 v2.3.0 及 GitHub Releases 为准。
+> **v2.3.0（自动更新与更新提示，当前已发布版本）**：MSI 约 1.50 MB、EXE 安装引导程序约 1.67 MB，均已重新打包并发布；新 ProductCode `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}`，支持从 v1.x / 2.0.0 / 2.1.0 / 2.1.1 / 2.2.0 直接升级（v2.2.0 ProductCode 历史值 `{ADCAC6B4-E731-44C3-A425-EF91435FE3D1}`）。v2.3.0 取代 v2.2.0：v2.2.0 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.2.0 页面。下载与安装请以 v2.3.0 及 GitHub Releases 为准。
 
 - 仓库：<https://github.com/ZTxxxx42/mijing-xingyi>
 - 发布页：<https://github.com/ZTxxxx42/mijing-xingyi/releases>
@@ -384,8 +384,8 @@ python scripts/gen-icon.py
 - 原生宿主暂存目录：`dist\秘境星仪\`（v2.3.0 实测 30 个文件、2,692,589 字节（约 2.57 MiB），宿主 exe 516,096 字节，3 个 WebView2 SDK DLL 共 947,280 字节；v2.2.0 为 30 个文件、2,627,130 字节，宿主 exe 468,992 字节；v2.1.1 为 30 个文件、2,444,230 字节，宿主 exe 392,704 字节）
   - `秘境星仪.exe`（内嵌 `arrow.cur` / `hand.cur` 光标资源）、`Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.WinForms.dll`、`WebView2Loader.dll`
   - `app\`（`app/` 的完整副本 + `favicon.ico`，含 `fx.css`、`fx.js`）
-- 安装包：`release\秘境星仪-2.3.0-x64.msi`（1,576,960 字节，约 1.50 MB，SHA256 `d265c65ad518802424ecd5bb9ca001c06226d0a5446ee0c4bc389cd07a5f3f02`；当前版本；脚本会打印大小与 SHA256；每次重新打包哈希可能变化）
-- EXE 安装引导程序：`release\秘境星仪-2.3.0-x64-安装.exe`（1,754,112 字节，约 1.67 MB，SHA256 `72a9c416117dc5287fb45c6f4e5660f56ed3b411c3a13ff3b5346734b34b1dae`；当前版本；内嵌同一份 MSI，内嵌 MSI 与独立 `.msi` 的 SHA256 一致；脚本会打印 EXE 大小与 SHA256、内嵌 MSI 的 SHA256；每次重新打包哈希可能变化）
+- 安装包：`release\秘境星仪-2.3.0-x64.msi`（1,576,960 字节，约 1.50 MB，SHA256 `d265c65ad518802424ecd5bb9ca001c06226d0a5446ee0c4bc389cd07a5f3f02`；已发布版本；脚本会打印大小与 SHA256；每次重新打包哈希可能变化）
+- EXE 安装引导程序：`release\秘境星仪-2.3.0-x64-安装.exe`（1,754,112 字节，约 1.67 MB，SHA256 `72a9c416117dc5287fb45c6f4e5660f56ed3b411c3a13ff3b5346734b34b1dae`；已发布版本；内嵌同一份 MSI，内嵌 MSI 与独立 `.msi` 的 SHA256 一致；脚本会打印 EXE 大小与 SHA256、内嵌 MSI 的 SHA256；每次重新打包哈希可能变化）
 - GitHub Release 暂存目录：`release\stage-2.3.0\`（由发布流程生成，含上传资产 `MijingXingyi-2.3.0-x64-Setup.exe`、`MijingXingyi-2.3.0-x64.msi`、`SHA256SUMS.txt` 与发布说明 `notes-v2.3.0.md`）
 - 冒烟测试截图：`release\smoke-preview-native.png`
 - 性能采样报告：`release\perf-native.txt`（由 `scripts/perf.js` 生成；含旧版对照时需存在 `release\win-unpacked\`）
@@ -442,7 +442,7 @@ scripts/
 build/icon.png                图标 512x512 母版
 release/                      发布与测试产物（已忽略，不入库）：MSI、安装 EXE、stage-2.3.0/（Release 资产与 notes-v2.3.0.md）、smoke 截图、perf-native.txt 等
 docs/
-  native-refactor-spec.md     v2.0.0 原生重构规格 + v2.1.0 / v2.1.1 / v2.2.0（历史）更新记录 + v2.3.0 自动更新与更新提示更新记录（当前版本）
+  native-refactor-spec.md     v2.0.0 原生重构规格 + v2.1.0 / v2.1.1 / v2.2.0（历史）更新记录 + v2.3.0 自动更新与更新提示更新记录（当前已发布版本）
   screenshots/                效果截图
   original-gemini-export.html 原始 Gemini Canvas 导出文件
 package.json                  项目元数据与构建脚本入口（version 2.3.0）
@@ -560,9 +560,9 @@ Inter 字体仅包含拉丁子集，中文按页面原逻辑回退到系统字�
 
 ## 版本历史
 
-### 2.3.0（当前版本，自动更新与更新提示）
+### 2.3.0（当前已发布版本，自动更新与更新提示）
 
-> **当前版本**：`package.json`、`native/Program.cs` `APP_VERSION`、`native/app.manifest`、`installer/Setup/setup.manifest`、`installer/Setup/Program.cs`（文件版本与产品版本 2.3.0.0，OriginalFilename `秘境星仪-2.3.0-x64-安装.exe`）、`installer/Product.wxs` `Version="2.3.0"` 与构建脚本统一升至 2.3.0 / 2.3.0.0，已重新打包 MSI / Setup。新 `ProductCode` `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}`，`UpgradeCode` 不变（`{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`），`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"` 不变，支持从 1.x / 2.0.0 / 2.1.0 / 2.1.1 / 2.2.0 直接升级；卸载 `msiexec /x {998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC} /qn`。交付物：`release\秘境星仪-2.3.0-x64.msi`（1,576,960 字节，约 1.50 MB，SHA256 `d265c65ad518802424ecd5bb9ca001c06226d0a5446ee0c4bc389cd07a5f3f02`）与 `release\秘境星仪-2.3.0-x64-安装.exe`（1,754,112 字节，约 1.67 MB，SHA256 `72a9c416117dc5287fb45c6f4e5660f56ed3b411c3a13ff3b5346734b34b1dae`，内嵌同一份 MSI，SHA256 与独立 `.msi` 一致）；GitHub Release v2.3.0 资产为 `MijingXingyi-2.3.0-x64-Setup.exe`、`MijingXingyi-2.3.0-x64.msi`、`SHA256SUMS.txt`（小写哈希、两空格分隔、Setup 在前 MSI 在后），暂存目录 `release\stage-2.3.0\`（含 `notes-v2.3.0.md`）。v2.3.0 取代 v2.2.0：v2.2.0 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.2.0 页面。
+> **已发布版本**：`package.json`、`native/Program.cs` `APP_VERSION`、`native/app.manifest`、`installer/Setup/setup.manifest`、`installer/Setup/Program.cs`（文件版本与产品版本 2.3.0.0，OriginalFilename `秘境星仪-2.3.0-x64-安装.exe`）、`installer/Product.wxs` `Version="2.3.0"` 与构建脚本统一升至 2.3.0 / 2.3.0.0，已重新打包 MSI / Setup 并发布 Release。新 `ProductCode` `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}`，`UpgradeCode` 不变（`{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`），`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"` 不变，支持从 1.x / 2.0.0 / 2.1.0 / 2.1.1 / 2.2.0 直接升级；卸载 `msiexec /x {998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC} /qn`。交付物：`release\秘境星仪-2.3.0-x64.msi`（1,576,960 字节，约 1.50 MB，SHA256 `d265c65ad518802424ecd5bb9ca001c06226d0a5446ee0c4bc389cd07a5f3f02`）与 `release\秘境星仪-2.3.0-x64-安装.exe`（1,754,112 字节，约 1.67 MB，SHA256 `72a9c416117dc5287fb45c6f4e5660f56ed3b411c3a13ff3b5346734b34b1dae`，内嵌同一份 MSI，SHA256 与独立 `.msi` 一致）；GitHub Release v2.3.0 资产为 `MijingXingyi-2.3.0-x64-Setup.exe`、`MijingXingyi-2.3.0-x64.msi`、`SHA256SUMS.txt`（小写哈希、两空格分隔、Setup 在前 MSI 在后），暂存目录 `release\stage-2.3.0\`（含 `notes-v2.3.0.md`）。v2.3.0 取代 v2.2.0：v2.2.0 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.2.0 页面。
 
 - **自动更新与更新提示**：新增 `native/UpdateManager.cs`，后台单线程队列（`AutoResetEvent` + `Queue<Op>`，检查 / 下载 / 安装三类操作）与 10 状态状态机（`disabled`、`idle`、`checking`、`up_to_date`、`available`、`downloading`、`verifying`、`ready`、`error`、`installing`）。启动后默认延迟 20 s 首次自动检查，之后每 24 h 一次（`autoCheck` 默认开启）；请求 GitHub Releases `latest`（HTTPS + 域名白名单），仅接受纯三段 semver tag，严格比较版本号防止降级。发现新版本后在控制台更新区、更新横幅及托盘菜单 / 气泡给出提示，并自动下载资产 `MijingXingyi-<ver>-x64.msi`、以 `SHA256SUMS.txt` 校验，校验失败则删除本次下载并保留错误提示（主按钮「重试」重新下载）。`autoInstall` 默认关闭，开启后下载校验就绪时自动安装。下载限制：MSI ≤ 64 MiB、`SHA256SUMS.txt` ≤ 64 KB、API 响应 ≤ 2 MB、重定向上限 4 次、下载总超时 5 分钟。
 - **更新安装与设置**：安装时先恢复系统光标（`CursorManager.Restore("update-install")`），优雅退出并通过系统 `cmd.exe` 守候进程等待 `msiexec /i <msi> /qn /norestart` 完成（结果写入 `%LOCALAPPDATA%\MijingXingyi\install.log`）、随后重新启动程序（`HostContext.BeginInstallUpdate()`；因 `CloseOldAppEarly` 会 `taskkill /im 秘境星仪.exe`，不使用同名进程守候）。设置文件 `%LOCALAPPDATA%\MijingXingyi\update-setting.txt`（`autoCheck=1`、`autoInstall=0`、`lastCheckUtc=...`；UTF-8 无 BOM、LF，临时文件原子替换），下载产物存放于 `%LOCALAPPDATA%\MijingXingyi\updates\`。页面协议新增页面消息 `checkUpdate` / `downloadUpdate` / `installUpdate` / `setUpdateSetting` / `openUpdateNotes` 与宿主下发 `updateStatus`；`preload.js` 新增 `window.__MJ_HOST__.update` 与 `mj-update-status` 事件；新增 CLI `秘境星仪.exe --check-update`（一次性输出 JSON 后退出，不启动壁纸与单实例互斥）。控制台新增更新区（`#update-section`、当前版本与「检查更新」、更新横幅 `#update-banner` 与「立即更新 / 查看」）及更新样式。
@@ -637,7 +637,7 @@ Inter 字体仅包含拉丁子集，中文按页面原逻辑回退到系统字�
 
 ## 相关文档
 
-- `docs/native-refactor-spec.md`：v2.0.0 原生重构规格与协作契约（状态：已完成，正文保留为历史），并附 v2.1.0 / v2.1.1 / v2.2.0 更新记录（历史）与 v2.3.0 更新记录（自动更新与更新提示，当前版本；含版本号统一表、ProductCode、升级/卸载、`UpdateManager` 状态机与协议、`--check-update` CLI、更新安全策略、补发标记修复、smoke 41 项 / smoke-update 与 perf 实测、交付物与已知限制），记录宿主行为、输入转发、托盘自启、构建与打包约定。
+- `docs/native-refactor-spec.md`：v2.0.0 原生重构规格与协作契约（状态：已完成，正文保留为历史），并附 v2.1.0 / v2.1.1 / v2.2.0 更新记录（历史）与 v2.3.0 更新记录（自动更新与更新提示，当前已发布版本；含版本号统一表、ProductCode、升级/卸载、`UpdateManager` 状态机与协议、`--check-update` CLI、更新安全策略、补发标记修复、smoke 41 项 / smoke-update 与 perf 实测、交付物与已知限制），记录宿主行为、输入转发、托盘自启、构建与打包约定。
 - `native/cursors/README.md`：黑曜鎏金系统光标的设计、文件清单、三档尺寸与热区表、生成与校验命令、PowerShell 5.1 核验注意事项。
 - `docs/original-gemini-export.html`：重构前的原始 Gemini Canvas 导出文件。
 - `docs/screenshots/`：效果截图。

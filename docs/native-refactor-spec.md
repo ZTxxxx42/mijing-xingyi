@@ -1,6 +1,6 @@
 # 秘境星仪 v2.0.0 原生重构规格（Electron → C# + WebView2）
 
-> **状态：v2.0.0 已完成（历史）、v2.1.0 已交付（历史）、v2.1.1 已交付（历史）、v2.2.0 已交付（历史）；当前版本 v2.3.0（自动更新与更新提示）已交付、待发布**——原生宿主、构建/打包脚本、MSI 安装包、自绘向导 EXE 安装引导程序与自动更新器均已落地。v2.0.0、v2.1.0、v2.1.1 与 v2.2.0 的交付物与正文保留为历史；v2.3.0 的变更、构建核验、性能实测与产物清单见文末「v2.3.0 更新记录（v2.2.0 之后，自动更新与更新提示）」。
+> **状态：v2.0.0 已完成（历史）、v2.1.0 已交付（历史）、v2.1.1 已交付（历史）、v2.2.0 已交付（历史）；当前已发布版本 v2.3.0（自动更新与更新提示）已交付并发布**——原生宿主、构建/打包脚本、MSI 安装包、自绘向导 EXE 安装引导程序与自动更新器均已落地。v2.0.0、v2.1.0、v2.1.1 与 v2.2.0 的交付物与正文保留为历史；v2.3.0 的变更、构建核验、性能实测与产物清单见文末「v2.3.0 更新记录（v2.2.0 之后，自动更新与更新提示）」。
 >
 > **v2.3.0 最终交付物**：`release/秘境星仪-2.3.0-x64.msi`（1,576,960 字节，约 1.50 MB，SHA256 `d265c65ad518802424ecd5bb9ca001c06226d0a5446ee0c4bc389cd07a5f3f02`）；`release/秘境星仪-2.3.0-x64-安装.exe`（1,754,112 字节，约 1.67 MB，SHA256 `72a9c416117dc5287fb45c6f4e5660f56ed3b411c3a13ff3b5346734b34b1dae`，带金色图标、760×476 自定义安装向导、徽标 `v2.3.0 · x64`，版本信息 2.3.0.0，`OriginalFilename` 为 `秘境星仪-2.3.0-x64-安装.exe`，内嵌同一份 MSI 且 SHA256 与独立 `.msi` 一致，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。`dist\秘境星仪\` 30 个文件共 2,692,589 字节（约 2.57 MiB），宿主 exe 516,096 字节，另含 3 个 WebView2 SDK DLL 共 947,280 字节不变。ProductCode `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}`，UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`（`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`，支持从 1.x / 2.0.0 / 2.1.0 / 2.1.1 / 2.2.0 直接升级）；卸载 `msiexec /x {998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC} /qn`。GitHub Release v2.3.0 资产命名：`MijingXingyi-2.3.0-x64-Setup.exe`、`MijingXingyi-2.3.0-x64.msi`、`SHA256SUMS.txt`（小写哈希、两空格分隔、Setup 在前 MSI 在后）；暂存目录 `release\stage-2.3.0\`（含 `notes-v2.3.0.md`）。v2.3.0 取代 v2.2.0：v2.2.0 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.2.0 页面。
 >
@@ -520,11 +520,11 @@ preload 共享状态与事件：
 
 ## v2.3.0 更新记录（v2.2.0 之后，自动更新与更新提示）
 
-> 本节记录 v2.3.0 相对 v2.2.0 的新增与变更，即「自动更新与更新提示」的发布版本，为当前最新版本的权威说明。**v2.3.0 已完成构建与核验（待发布）**：版本号统一升至 2.3.0 / 2.3.0.0，已重建 MSI 与 Setup；下方数据为 2026-12-29 对构建产物的实测。上文 v2.0.0 规格、「v2.1.0 更新记录（历史）」「v2.1.1 更新记录（历史）」与「v2.2.0 更新记录（历史）」保留为历史；凡与上文冲突之处，以本节为准。
+> 本节记录 v2.3.0 相对 v2.2.0 的新增与变更，即「自动更新与更新提示」的发布版本，为当前最新版本的权威说明。**v2.3.0 已发布**：版本号统一升至 2.3.0 / 2.3.0.0，已重建 MSI 与 Setup 并发布 GitHub Release；下方数据为 2026-12-29 对发布产物的实测。上文 v2.0.0 规格、「v2.1.0 更新记录（历史）」「v2.1.1 更新记录（历史）」与「v2.2.0 更新记录（历史）」保留为历史；凡与上文冲突之处，以本节为准。
 
 ### 1. 状态与范围
 
-- **当前版本 2.3.0**：`package.json` `version`、`native/Program.cs` `APP_VERSION`、`native/app.manifest`、`installer/Setup\{Program.cs,setup.manifest}`、`installer/Product.wxs`、`scripts/build-msi.ps1` / `scripts/build-setup.ps1` 均已统一升至 2.3.0 / 2.3.0.0（详见第 2 节）；`release\秘境星仪-2.3.0-x64.msi`（1,576,960 字节）与 `release\秘境星仪-2.3.0-x64-安装.exe`（1,754,112 字节）已重建，待发布 GitHub Release 资产为 `MijingXingyi-2.3.0-x64-Setup.exe`、`MijingXingyi-2.3.0-x64.msi`、`SHA256SUMS.txt`（小写哈希、两空格分隔，Setup 在前 MSI 在后）；暂存目录 `release\stage-2.3.0\` 存放上述三个资产与 `notes-v2.3.0.md`。v2.3.0 取代 v2.2.0；v2.2.0 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.2.0 页面。
+- **已发布版本 2.3.0**：`package.json` `version`、`native/Program.cs` `APP_VERSION`、`native/app.manifest`、`installer/Setup\{Program.cs,setup.manifest}`、`installer/Product.wxs`、`scripts/build-msi.ps1` / `scripts/build-setup.ps1` 均已统一升至 2.3.0 / 2.3.0.0（详见第 2 节）；`release\秘境星仪-2.3.0-x64.msi`（1,576,960 字节）与 `release\秘境星仪-2.3.0-x64-安装.exe`（1,754,112 字节）已重建发布，GitHub Release 资产为 `MijingXingyi-2.3.0-x64-Setup.exe`、`MijingXingyi-2.3.0-x64.msi`、`SHA256SUMS.txt`（小写哈希、两空格分隔，Setup 在前 MSI 在后）；暂存目录 `release\stage-2.3.0\` 存放上述三个资产与 `notes-v2.3.0.md`。v2.3.0 取代 v2.2.0；v2.2.0 安装包不再随仓库 `release\` 提供，其 Release 资产仍保留在 GitHub Releases 的 v2.2.0 页面。
 - **发布产物**：`dist\秘境星仪\` 30 个文件、2,692,589 字节（约 2.57 MiB），宿主 exe 516,096 字节，3 个 WebView2 SDK DLL 共 947,280 字节（与 v2.2.0 持平）。
 - **ProductCode / UpgradeCode**：新 ProductCode `{998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC}`；UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`；`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"` 不变，支持从 1.x / 2.0.0 / 2.1.0 / 2.1.1 / 2.2.0 直接升级（各历史 ProductCode 见第 4 节）。卸载：`msiexec /x {998BA04E-48F6-4D1F-9EE0-1B0DC7050CBC} /qn`。
 - 改动范围：原生宿主自动更新器（`UpdateManager.cs` 新增：后台检查 / 下载 / 校验 / 安装委托、状态机与日志）、宿主集成（托盘动态更新项与检查 / 自动检查 / 自动安装项、气泡、安装守候进程、设置与日志清理、补发标记修复）、CLI `--check-update`、preload 更新状态桥、页面更新区与样式、版本号与 ProductCode、`smoke.js` 更新检查与隔离、新增 `smoke-update.js`、`perf.js` 基线同步、文档。
@@ -702,7 +702,7 @@ mock 模式下不启动安装程序、不打开浏览器（`[update] install blo
 
 ### 14. 文档同步
 
-- `README.md`：已同步到 v2.3.0（顶部状态与下载表、功能特性、使用说明与更新区、性能实测（2.3.0 与 Electron 1.3.1 对比，2.2.0 保留为历史对照）、原生宿主模块、页面与资源、安装器与校验、从源码构建、测试命令、目录结构、常见问题（更新设置与日志位置）、版本历史（`2.3.0（当前版本，自动更新与更新提示）`；2.2.0 / 2.1.1 / 2.1.0 标为历史版本））。
+- `README.md`：已同步到 v2.3.0（顶部状态与下载表、功能特性、使用说明与更新区、性能实测（2.3.0 与 Electron 1.3.1 对比，2.2.0 保留为历史对照）、原生宿主模块、页面与资源、安装器与校验、从源码构建、测试命令、目录结构、常见问题（更新设置与日志位置）、版本历史（`2.3.0（当前已发布版本，自动更新与更新提示）`；2.2.0 / 2.1.1 / 2.1.0 标为历史版本））。
 - `docs/native-refactor-spec.md`：本文件顶部状态 / 交付物 / 构建顺序 / 新特性索引、目录与产物契约、托盘与日志说明、历史引用与本节。
 
 ## 协作与提交
