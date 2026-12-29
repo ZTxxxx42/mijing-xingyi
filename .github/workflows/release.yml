@@ -52,6 +52,15 @@ jobs:
         shell: pwsh
         run: node scripts/verify-setup.js
 
+      - name: Build Wallpaper Engine package (dist-we)
+        shell: pwsh
+        run: |
+          npm run build:we
+          $weVer = (Get-Content dist-we/project.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
+          if ($weVer -ne $env:VERSION) {
+            throw "dist-we/project.json version ($weVer) does not match package.json version ($env:VERSION)"
+          }
+
       - name: Prepare Release assets & SHA256SUMS.txt
         shell: pwsh
         run: |
@@ -62,14 +71,19 @@ jobs:
           $msiSrc = "release/秘境星仪-$v-x64.msi"
           $setupDst = "$out/MijingXingyi-$v-x64-Setup.exe"
           $msiDst = "$out/MijingXingyi-$v-x64.msi"
+          $weZipDst = "$out/MijingXingyi-$v-WallpaperEngine.zip"
           Copy-Item -LiteralPath $setupSrc -Destination $setupDst -Force
           Copy-Item -LiteralPath $msiSrc -Destination $msiDst -Force
+          if (Test-Path -LiteralPath $weZipDst) { Remove-Item -LiteralPath $weZipDst -Force }
+          Compress-Archive -Path "dist-we/*" -DestinationPath $weZipDst -Force
 
           $hSetup = (Get-FileHash -LiteralPath $setupDst -Algorithm SHA256).Hash.ToLowerInvariant()
           $hMsi = (Get-FileHash -LiteralPath $msiDst -Algorithm SHA256).Hash.ToLowerInvariant()
+          $hWe = (Get-FileHash -LiteralPath $weZipDst -Algorithm SHA256).Hash.ToLowerInvariant()
           $lines = @(
             "$hSetup  MijingXingyi-$v-x64-Setup.exe",
-            "$hMsi  MijingXingyi-$v-x64.msi"
+            "$hMsi  MijingXingyi-$v-x64.msi",
+            "$hWe  MijingXingyi-$v-WallpaperEngine.zip"
           )
           [System.IO.File]::WriteAllText("$out/SHA256SUMS.txt", ($lines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
           Get-Content "$out/SHA256SUMS.txt"
@@ -88,4 +102,5 @@ jobs:
           files: |
             release/github/MijingXingyi-${{ env.VERSION }}-x64-Setup.exe
             release/github/MijingXingyi-${{ env.VERSION }}-x64.msi
+            release/github/MijingXingyi-${{ env.VERSION }}-WallpaperEngine.zip
             release/github/SHA256SUMS.txt
