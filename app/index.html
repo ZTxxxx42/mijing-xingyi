@@ -139,8 +139,8 @@
             </div>
 
             <!-- 4 套高阶科幻/魔幻主题 -->
-            <div class="mb-3.5">
-                <div class="text-xs text-white/60 mb-2">秘境材质与能量主题</div>
+            <div class="mb-2.5">
+                <div class="text-xs text-white/60 mb-1.5">秘境材质与能量主题</div>
                 <div class="grid grid-cols-2 gap-2" id="theme-buttons">
                     <button data-theme="obsidianGold" class="theme-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border border-white/25 bg-white/15 text-xs font-medium text-white transition hover:bg-white/20">
                         <span class="w-3 h-3 rounded-full bg-gradient-to-tr from-neutral-900 via-amber-500 to-yellow-200 shrink-0 ring-1 ring-white/25"></span>
@@ -161,8 +161,18 @@
                 </div>
             </div>
 
+            <!-- 3 套一键氛围预设 -->
+            <div class="mb-2.5">
+                <div class="text-xs text-white/60 mb-1.5">一键氛围预设</div>
+                <div class="grid grid-cols-3 gap-1.5" id="vibe-presets">
+                    <button data-preset="serene" type="button" class="preset-btn flex items-center justify-center px-2 py-1.5 rounded-xl border border-white/10 bg-white/5 text-[11px] font-medium text-white/80 transition hover:bg-white/15">静谧深空</button>
+                    <button data-preset="awakened" type="button" class="preset-btn flex items-center justify-center px-2 py-1.5 rounded-xl border border-white/10 bg-white/5 text-[11px] font-medium text-white/80 transition hover:bg-white/15">圣物觉醒</button>
+                    <button data-preset="minimal" type="button" class="preset-btn flex items-center justify-center px-2 py-1.5 rounded-xl border border-white/10 bg-white/5 text-[11px] font-medium text-white/80 transition hover:bg-white/15">极简低扰</button>
+                </div>
+            </div>
+
             <!-- 桌面端实用开关：低占用（前台全屏应用时自动暂停渲染）/ 鎏金系统光标 -->
-            <div class="grid grid-cols-2 gap-2 mb-3.5" id="desktop-toggles">
+            <div class="grid grid-cols-2 gap-2 mb-2.5" id="desktop-toggles">
                 <button id="btn-perf" type="button" class="mj-toggle-btn active flex items-center justify-center gap-2 px-2.5 py-2 rounded-xl border border-white/10 bg-white/5 text-xs font-medium transition hover:bg-white/15" aria-pressed="true" title="前台全屏应用时自动暂停渲染，降低占用">
                     <span class="mj-toggle-dot w-2 h-2 rounded-full shrink-0"></span>
                     <span>低占用</span>
@@ -202,8 +212,8 @@
             </div>
 
             <!-- 圆环数量滑块 (3-8, 默认 6) -->
-            <div class="mb-3">
-                <div class="flex items-center justify-between text-xs mb-1">
+            <div class="mb-2">
+                <div class="flex items-center justify-between text-xs mb-0.5">
                     <span class="text-white/60">圆环数量</span>
                     <span id="ring-count-value" class="font-mono text-white/90">6 环</span>
                 </div>
@@ -211,8 +221,8 @@
             </div>
 
             <!-- 旋转速度滑块 -->
-            <div class="mb-3">
-                <div class="flex items-center justify-between text-xs mb-1">
+            <div class="mb-2">
+                <div class="flex items-center justify-between text-xs mb-0.5">
                     <span class="text-white/60">旋转速度</span>
                     <span id="speed-value" class="font-mono text-white/90">1.0x</span>
                 </div>
@@ -220,8 +230,8 @@
             </div>
 
             <!-- 辉光强度滑块 -->
-            <div class="mb-3">
-                <div class="flex items-center justify-between text-xs mb-1">
+            <div class="mb-2">
+                <div class="flex items-center justify-between text-xs mb-0.5">
                     <span class="text-white/60">辉光强度</span>
                     <span id="bloom-value" class="font-mono text-white/90">0.48</span>
                 </div>
@@ -229,8 +239,8 @@
             </div>
 
             <!-- 背景星云与粒子浓度滑块 -->
-            <div class="mb-3">
-                <div class="flex items-center justify-between text-xs mb-1">
+            <div class="mb-2">
+                <div class="flex items-center justify-between text-xs mb-0.5">
                     <span class="text-white/60">星云与星尘浓度</span>
                     <span id="bg-density-value" class="font-mono text-white/90">1.00</span>
                 </div>
@@ -238,7 +248,7 @@
             </div>
 
             <!-- 神秘能量强度滑块 -->
-            <div class="mb-3.5">
+            <div class="mb-2.5">
                 <div class="flex items-center justify-between text-xs mb-1">
                     <span class="text-white/60">神秘能量强度</span>
                     <span id="arcane-value" class="font-mono text-white/90">1.00</span>
@@ -485,21 +495,64 @@
         let blueprintBaseRotX = 0, blueprintBaseRotY = 0;
         let haloGroup, haloInnerSprite, haloOuterSprite;
         let starField, starUniforms;
-        let midDustSystem, foreDustSystem;
+        let midDustSystem, foreDustSystem, bokehSystem;
 
         // 神圣几何全息法阵对象
         let sigilGroup, sigilLayers = [];
 
         // 中心球体与秘境核心对象
-        let centralGroup, sphereMesh, sphereMat, fresnelMesh;
+        let centralGroup, sphereMesh, sphereMat, fresnelMesh, themePulseMesh;
         let energyShieldMesh, energyShieldUniforms;
         let polarCrystals = [], polarMiniRings = [];
         let bandMeshes = [], crystalNodes = [];
+
+        // 发丝星轨与游走星辰节点
+        let filigreeGroup, filigreeOrbits = [], filigreeLineMaterials = [], filigreeNodeMaterials = [];
 
         // 圆环与科幻/神秘构件对象
         let ringsGroup, ringItems = [], orbitalBuoys = [];
         let ringHoloMaterials = [], ringPulseUniforms = [];
         let outermostRadius = 5.4;
+
+        // 3 套一键氛围预设
+        const VIBE_PRESETS = {
+            serene: {
+                name: '静谧深空',
+                speed: 0.6,
+                bloomStrength: 0.30,
+                bgDensity: 1.15,
+                arcaneIntensity: 0.75
+            },
+            awakened: {
+                name: '圣物觉醒',
+                speed: 1.2,
+                bloomStrength: 0.56,
+                bgDensity: 1.20,
+                arcaneIntensity: 1.35
+            },
+            minimal: {
+                name: '极简低扰',
+                speed: 0.4,
+                bloomStrength: 0.22,
+                bgDensity: 0.45,
+                arcaneIntensity: 0.40
+            }
+        };
+
+        // 丝滑主题过渡与核心共鸣脉冲状态（0 GC 复用 Color）
+        const _lerpColor = new THREE.Color();
+        const themeTransition = {
+            active: false,
+            elapsed: 0,
+            duration: 0.82,
+            from: {},
+            to: {}
+        };
+        const themePulseState = {
+            active: false,
+            elapsed: 0,
+            duration: 0.85
+        };
 
         // 灯光对象
         let keyLight, rimLight1, rimLight2, centerLight;
@@ -582,6 +635,37 @@
             }
         }
 
+        function updatePresetButtons() {
+            const eps = 0.015;
+            document.querySelectorAll('.preset-btn').forEach((btn) => {
+                const p = VIBE_PRESETS[btn.dataset.preset];
+                const active = !!(p &&
+                    Math.abs(state.speed - p.speed) < eps &&
+                    Math.abs(state.bloomStrength - p.bloomStrength) < eps &&
+                    Math.abs(state.bgDensity - p.bgDensity) < eps &&
+                    Math.abs(state.arcaneIntensity - p.arcaneIntensity) < eps);
+                btn.classList.toggle('border-white/25', active);
+                btn.classList.toggle('bg-white/15', active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('border-white/10', !active);
+                btn.classList.toggle('bg-white/5', !active);
+                btn.classList.toggle('text-white/80', !active);
+            });
+        }
+
+        function applyVibePreset(presetKey) {
+            const preset = VIBE_PRESETS[presetKey];
+            if (!preset) return;
+            state.speed = preset.speed;
+            state.bloomStrength = preset.bloomStrength;
+            if (bloomPass) bloomPass.strength = preset.bloomStrength;
+            applyBgDensity(preset.bgDensity);
+            applyArcaneIntensity(preset.arcaneIntensity);
+            syncControlPanelFromState();
+            scheduleSaveUserSettings(true);
+            showToast(`已切换氛围预设：${preset.name}`);
+        }
+
         function syncControlPanelFromState() {
             const theme = THEMES[state.themeKey];
             const setSlider = (sliderId, labelId, val, text) => {
@@ -609,6 +693,7 @@
                 btn.classList.toggle('bg-white/5', !active);
                 btn.classList.toggle('text-white/80', !active);
             });
+            updatePresetButtons();
             try {
                 window.dispatchEvent(new CustomEvent('mj-theme-change', { detail: { themeKey: state.themeKey } }));
             } catch (err) {
@@ -655,16 +740,27 @@
                 envScene.add(mesh);
             };
 
+            // 顶部穹顶环形主光（赋予旋转金属倒角与清漆球面连贯的腕表级流光弧）
+            const zenithRing = new THREE.Mesh(
+                new THREE.RingGeometry(5.2, 7.8, 48),
+                new THREE.MeshBasicMaterial({ color: new THREE.Color(2.35, 2.20, 1.92), side: THREE.DoubleSide })
+            );
+            zenithRing.position.set(0, 12.5, 1.5);
+            zenithRing.lookAt(0, 0, 0);
+            envScene.add(zenithRing);
+
             // 顶部主柔光箱（赋予金属 45° 倒角清晰高光，亮度略收敛避免过曝）
-            addLightPanel(18, 6, new THREE.Color(2.35, 2.25, 2.05), [0, 12, 2]);
-            // 左侧暖色柔光灯板
-            addLightPanel(10, 14, new THREE.Color(2.05, 1.76, 1.42), [-12, 4, 6]);
-            // 右侧冷色轮廓灯带
-            addLightPanel(8, 14, new THREE.Color(1.15, 1.65, 2.35), [12, 2, -4]);
+            addLightPanel(18, 5.5, new THREE.Color(2.15, 2.05, 1.88), [0, 11.5, 3]);
+            // 左侧暖金柔光灯板 + 锐利香槟金掠射高光带（强化厚重环面立体切线）
+            addLightPanel(10, 14, new THREE.Color(1.95, 1.68, 1.36), [-12, 4, 6]);
+            addLightPanel(15, 1.05, new THREE.Color(2.65, 2.12, 1.32), [-10.5, 6.2, 7.5]);
+            // 右侧星辉冷色轮廓灯带 + 锐利冰青掠射高光带（冷暖双色金属倒角反差）
+            addLightPanel(8, 14, new THREE.Color(1.12, 1.62, 2.28), [12, 2, -4]);
+            addLightPanel(14, 0.95, new THREE.Color(1.22, 1.92, 2.65), [10.8, 4.5, -6.2]);
             // 背面环形反光条
-            addLightPanel(20, 2.2, new THREE.Color(1.3, 1.38, 1.62), [0, -2, -14]);
+            addLightPanel(20, 2.0, new THREE.Color(1.35, 1.42, 1.68), [0, -2, -14]);
             // 底部柔和漫反射补光
-            addLightPanel(16, 16, new THREE.Color(0.35, 0.38, 0.45), [0, -12, 0]);
+            addLightPanel(16, 16, new THREE.Color(0.32, 0.36, 0.44), [0, -12, 0]);
 
             const envRT = pmremGenerator.fromScene(envScene, 0.035);
             pmremGenerator.dispose();
@@ -1176,6 +1272,90 @@
                 color: theme.foreDustColor
             });
             scene.add(foreDustSystem);
+
+            // 4) 前景电影浅景深柔焦光斑（28 颗：分布在镜头与星仪之间的外围环形景深带，不遮挡核心，强视差）
+            buildForegroundBokeh(theme);
+        }
+
+        function buildForegroundBokeh(theme) {
+            const count = 28;
+            const pos = new Float32Array(count * 3);
+            const sizes = new Float32Array(count);
+            const phases = new Float32Array(count);
+            const mixes = new Float32Array(count);
+
+            for (let i = 0; i < count; i++) {
+                // 黄金角均匀分布，避开画面正中心核心区（径向 3.4 ~ 9.2），z 偏向镜头侧形成浅景深
+                const ang = i * 2.3999632 + (Math.random() - 0.5) * 0.35;
+                const rad = 3.4 + Math.pow(Math.random(), 0.72) * 5.8;
+                pos[i * 3] = Math.cos(ang) * rad * 1.18;
+                pos[i * 3 + 1] = Math.sin(ang) * rad * 0.78 + (Math.random() - 0.5) * 1.2;
+                pos[i * 3 + 2] = 4.2 + Math.random() * 5.6;
+
+                sizes[i] = 4.6 + Math.pow(Math.random(), 1.5) * 6.8;
+                phases[i] = Math.random() * Math.PI * 2;
+                mixes[i] = Math.random();
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+            geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+            geo.setAttribute('aMix', new THREE.BufferAttribute(mixes, 1));
+
+            const mat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uTime: { value: 0 },
+                    uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, MAX_RENDER_DPR) },
+                    uColor: { value: new THREE.Color(theme.foreDustColor) },
+                    uSecondary: { value: new THREE.Color(theme.arcaneColor) },
+                    uOpacity: { value: 0.14 * state.bgDensity }
+                },
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                vertexShader: `
+                    attribute float aSize;
+                    attribute float aPhase;
+                    attribute float aMix;
+                    uniform float uTime;
+                    uniform float uPixelRatio;
+                    varying float vAlpha;
+                    varying float vMix;
+                    void main() {
+                        vMix = aMix;
+                        vAlpha = 0.58 + 0.42 * sin(uTime * 0.55 + aPhase * 6.2831);
+                        vec3 p = position;
+                        p.x += sin(uTime * 0.18 + aPhase * 4.1) * 0.42;
+                        p.y += cos(uTime * 0.15 + aPhase * 3.3) * 0.32;
+                        p.z += sin(uTime * 0.12 + aPhase * 2.7) * 0.25;
+                        vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+                        gl_PointSize = aSize * uPixelRatio * (52.0 / max(-mvPos.z, 1.5));
+                        gl_Position = projectionMatrix * mvPos;
+                    }
+                `,
+                fragmentShader: `
+                    uniform vec3 uColor;
+                    uniform vec3 uSecondary;
+                    uniform float uOpacity;
+                    varying float vAlpha;
+                    varying float vMix;
+                    void main() {
+                        float d = length(gl_PointCoord - vec2(0.5));
+                        if (d > 0.5) discard;
+                        // 电影大光圈散景：柔和内核 + 极细光学焦外亮圈
+                        float softDisc = smoothstep(0.5, 0.16, d) * 0.62;
+                        float apertureRim = exp(-pow((d - 0.36) / 0.068, 2.0)) * 0.38;
+                        float mask = (softDisc + apertureRim) * smoothstep(0.5, 0.42, d);
+                        vec3 col = mix(uColor, uSecondary, vMix * 0.45);
+                        gl_FragColor = vec4(col, mask * vAlpha * uOpacity);
+                    }
+                `
+            });
+
+            bokehSystem = new THREE.Points(geo, mat);
+            bokehSystem.userData = { baseOpacity: 0.14 };
+            scene.add(bokehSystem);
         }
 
         // ============================================================
@@ -2151,6 +2331,7 @@
 
             ringsGroup = new THREE.Group();
             scene.add(ringsGroup);
+            buildOrbitalFiligree(theme);
             regenerateRingTextures(theme);
             buildRings(state.ringCount);
 
@@ -2212,7 +2393,7 @@
                 emissiveIntensity: SPHERE_EMISSIVE_BASE,
                 clearcoat: 0.88,
                 clearcoatRoughness: 0.13,
-                envMapIntensity: 1.34
+                envMapIntensity: 1.48
             });
             sphereMesh = new THREE.Mesh(new THREE.SphereGeometry(SPHERE_RADIUS, 96, 96), sphereMat);
             centralGroup.add(sphereMesh);
@@ -2221,8 +2402,8 @@
             const bandMat = new THREE.MeshStandardMaterial({
                 color: theme.bandColor,
                 metalness: 0.96,
-                roughness: 0.22,
-                envMapIntensity: 1.34
+                roughness: 0.20,
+                envMapIntensity: 1.48
             });
 
             [-0.085, 0.085].forEach((yOff) => {
@@ -2397,21 +2578,26 @@
                 if (!isCrystal) bandMeshes.push(node);
             }
 
-            // 双层 Fresnel 大气边缘光晕壳层（外层偏主题极光色，内层色温偏香槟金）
-            const fresnelGeo = new THREE.SphereGeometry(SPHERE_RADIUS + 0.08, 64, 64);
+            // 双层动态 Fresnel 核心能量壳（流动焦散微光 + 主题共鸣呼吸）
+            const fresnelGeo = new THREE.SphereGeometry(SPHERE_RADIUS * 1.075, 48, 32);
             const fresnelMat = new THREE.ShaderMaterial({
                 uniforms: {
+                    uTime: { value: 0 },
+                    uArcane: { value: state.arcaneIntensity },
+                    uPulse: { value: 0 },
                     uColor: { value: new THREE.Color(theme.fresnelColor) },
-                    uPower: { value: 3.2 },
-                    uIntensity: { value: 0.58 },
+                    uPower: { value: 3.1 },
+                    uIntensity: { value: 0.62 },
                     uColor2: { value: new THREE.Color(theme.ringPalette[0].accent) },
-                    uPower2: { value: 5.5 },
-                    uIntensity2: { value: 0.28 }
+                    uPower2: { value: 5.4 },
+                    uIntensity2: { value: 0.34 }
                 },
                 vertexShader: `
                     varying vec3 vNormal;
                     varying vec3 vViewDir;
+                    varying vec3 vLocalPos;
                     void main() {
+                        vLocalPos = normalize(position);
                         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
                         vNormal = normalize(normalMatrix * normal);
                         vViewDir = normalize(-mvPosition.xyz);
@@ -2419,6 +2605,9 @@
                     }
                 `,
                 fragmentShader: `
+                    uniform float uTime;
+                    uniform float uArcane;
+                    uniform float uPulse;
                     uniform vec3 uColor;
                     uniform float uPower;
                     uniform float uIntensity;
@@ -2427,11 +2616,14 @@
                     uniform float uIntensity2;
                     varying vec3 vNormal;
                     varying vec3 vViewDir;
+                    varying vec3 vLocalPos;
                     void main() {
                         float ndv = 1.0 - max(dot(vNormal, vViewDir), 0.0);
                         float fresnel = pow(ndv, uPower);
                         float fresnel2 = pow(ndv, uPower2);
-                        vec3 col = uColor * (fresnel * uIntensity) + uColor2 * (fresnel2 * uIntensity2);
+                        float shimmer = 0.88 + 0.12 * sin(vLocalPos.y * 9.0 - uTime * 1.15 + vLocalPos.x * 4.0);
+                        float energyScale = (0.65 + 0.35 * uArcane) * shimmer + uPulse * 0.65;
+                        vec3 col = uColor * (fresnel * uIntensity * energyScale) + uColor2 * (fresnel2 * uIntensity2 * (0.85 + uPulse * 0.8));
                         gl_FragColor = vec4(col, 1.0);
                     }
                 `,
@@ -2441,6 +2633,140 @@
             });
             fresnelMesh = new THREE.Mesh(fresnelGeo, fresnelMat);
             centralGroup.add(fresnelMesh);
+
+            // 主题切换核心共鸣脉冲壳（平时不可见，0 GPU 开销；切主题时向外扩散消散）
+            const pulseShellGeo = new THREE.SphereGeometry(SPHERE_RADIUS * 1.04, 36, 24);
+            const pulseShellMat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uColor: { value: new THREE.Color(theme.arcaneColor) },
+                    uOpacity: { value: 0 }
+                },
+                vertexShader: `
+                    varying vec3 vNormal;
+                    varying vec3 vViewDir;
+                    void main() {
+                        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                        vNormal = normalize(normalMatrix * normal);
+                        vViewDir = normalize(-mvPos.xyz);
+                        gl_Position = projectionMatrix * mvPos;
+                    }
+                `,
+                fragmentShader: `
+                    uniform vec3 uColor;
+                    uniform float uOpacity;
+                    varying vec3 vNormal;
+                    varying vec3 vViewDir;
+                    void main() {
+                        float rim = pow(1.0 - max(dot(vNormal, vViewDir), 0.0), 3.6);
+                        gl_FragColor = vec4(uColor * 1.35, rim * uOpacity);
+                    }
+                `,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            themePulseMesh = new THREE.Mesh(pulseShellGeo, pulseShellMat);
+            themePulseMesh.visible = false;
+            centralGroup.add(themePulseMesh);
+        }
+
+        /**
+         * 发丝级精密星轨与游走星辰节点（与厚重立体金属环形成粗细黄金反差）
+         */
+        function buildOrbitalFiligree(theme) {
+            filigreeGroup = new THREE.Group();
+            scene.add(filigreeGroup);
+            filigreeOrbits = [];
+            filigreeLineMaterials = [];
+            filigreeNodeMaterials = [];
+
+            const glowTex = createSoftGlowTexture(1.0, 0.22);
+            const nodeGeo = new THREE.OctahedronGeometry(0.036, 0);
+            const configs = [
+                { ratio: 1.055, tilt: [0.44, 0.18, 0.30], speed: 0.175, nodes: 3, baseOpacity: 0.30 },
+                { ratio: 1.145, tilt: [-0.66, 0.54, -0.22], speed: -0.108, nodes: 2, baseOpacity: 0.25 },
+                { ratio: 1.240, tilt: [1.06, -0.34, 0.62], speed: 0.067, nodes: 2, baseOpacity: 0.21 }
+            ];
+
+            configs.forEach((cfg, idx) => {
+                const orbitTilt = new THREE.Group();
+                orbitTilt.rotation.set(cfg.tilt[0], cfg.tilt[1], cfg.tilt[2]);
+
+                const spinGroup = new THREE.Group();
+                orbitTilt.add(spinGroup);
+
+                const lineMat = new THREE.MeshBasicMaterial({
+                    color: new THREE.Color(idx % 2 === 0 ? theme.arcaneColor : theme.arcaneSecondary),
+                    transparent: true,
+                    opacity: cfg.baseOpacity * state.arcaneIntensity,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                // 单位半径发丝环，随 outermostRadius 动态缩放，永不与 3~8 环穿插
+                const lineMesh = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.00105, 6, 128), lineMat);
+                lineMesh.rotation.x = Math.PI / 2;
+                spinGroup.add(lineMesh);
+                filigreeLineMaterials.push({ mat: lineMat, baseOpacity: cfg.baseOpacity, useSecondary: idx % 2 === 1 });
+
+                const nodeWrappers = [];
+                for (let n = 0; n < cfg.nodes; n++) {
+                    const ang = (n / cfg.nodes) * Math.PI * 2 + idx * 1.15;
+                    const holder = new THREE.Group();
+                    holder.position.set(Math.cos(ang), 0, Math.sin(ang));
+
+                    const nMat = new THREE.MeshBasicMaterial({
+                        color: new THREE.Color(theme.arcaneSecondary),
+                        transparent: true,
+                        opacity: 0.92 * Math.min(1.2, 0.5 + 0.5 * state.arcaneIntensity),
+                        blending: THREE.AdditiveBlending,
+                        depthWrite: false
+                    });
+                    const diamond = new THREE.Mesh(nodeGeo, nMat);
+                    diamond.scale.set(0.85, 1.35, 0.85);
+                    holder.add(diamond);
+                    filigreeNodeMaterials.push({ mat: nMat, baseOpacity: 0.92, isHalo: false });
+
+                    const haloMat = new THREE.SpriteMaterial({
+                        map: glowTex,
+                        color: new THREE.Color(theme.arcaneColor),
+                        transparent: true,
+                        opacity: 0.72 * state.arcaneIntensity,
+                        blending: THREE.AdditiveBlending,
+                        depthWrite: false
+                    });
+                    const halo = new THREE.Sprite(haloMat);
+                    halo.scale.set(0.34, 0.34, 1);
+                    holder.add(halo);
+                    filigreeNodeMaterials.push({ mat: haloMat, baseOpacity: 0.72, isHalo: true });
+
+                    spinGroup.add(holder);
+                    nodeWrappers.push({ holder, diamond, phase: ang + idx });
+                }
+
+                filigreeGroup.add(orbitTilt);
+                filigreeOrbits.push({
+                    tiltGroup: orbitTilt,
+                    spinGroup,
+                    lineMesh,
+                    ratio: cfg.ratio,
+                    speed: cfg.speed,
+                    nodes: nodeWrappers
+                });
+            });
+        }
+
+        function updateFiligreeScale() {
+            if (!filigreeOrbits.length) return;
+            for (let i = 0; i < filigreeOrbits.length; i++) {
+                const o = filigreeOrbits[i];
+                const r = outermostRadius * o.ratio;
+                o.lineMesh.scale.setScalar(r);
+                for (let j = 0; j < o.nodes.length; j++) {
+                    const nw = o.nodes[j];
+                    const ang = (j / o.nodes.length) * Math.PI * 2 + i * 1.15;
+                    nw.holder.position.set(Math.cos(ang) * r, 0, Math.sin(ang) * r);
+                }
+            }
         }
 
         function regenerateRingTextures(theme) {
@@ -2535,8 +2861,8 @@
                     emissiveMap: texSet.emissiveMap,
                     emissiveIntensity: RING_EMISSIVE_BASE,
                     clearcoat: 0.48,
-                    clearcoatRoughness: 0.16,
-                    envMapIntensity: 1.28
+                    clearcoatRoughness: 0.14,
+                    envMapIntensity: 1.42
                 });
 
                 const tiltGroup = new THREE.Group();
@@ -2712,8 +3038,9 @@
                 });
             }
 
-            // 记录缩放后的最外环外接球半径，并更新理想相机视距（预留四周呼吸留白）
+            // 记录缩放后的最外环外接球半径，同步发丝星轨半径，并更新理想相机视距（预留四周呼吸留白）
             outermostRadius = prevOuter3D * layout.outerScale;
+            updateFiligreeScale();
             idealCameraDist = Math.max(10.8, outermostRadius * 2.92);
             const dirVec = camera.position.clone().normalize();
             camera.position.copy(dirVec.multiplyScalar(idealCameraDist));
@@ -2727,6 +3054,9 @@
             state.arcaneIntensity = val;
             if (nebulaUniforms) nebulaUniforms.uArcane.value = val;
             if (energyShieldUniforms) energyShieldUniforms.uArcane.value = val;
+            if (fresnelMesh && fresnelMesh.material.uniforms) {
+                fresnelMesh.material.uniforms.uArcane.value = val;
+            }
             sigilLayers.forEach((layer) => {
                 layer.mat.opacity = layer.baseOpacity * val;
             });
@@ -2735,6 +3065,14 @@
             });
             ringPulseUniforms.forEach((u) => {
                 u.uArcane.value = val;
+            });
+            filigreeLineMaterials.forEach((item) => {
+                item.mat.opacity = item.baseOpacity * val;
+            });
+            filigreeNodeMaterials.forEach((item) => {
+                item.mat.opacity = item.isHalo
+                    ? item.baseOpacity * val
+                    : item.baseOpacity * Math.min(1.2, 0.45 + 0.55 * val);
             });
         }
 
@@ -2751,8 +3089,125 @@
             if (foreDustSystem && foreDustSystem.material.uniforms) {
                 foreDustSystem.material.uniforms.uOpacity.value = foreDustSystem.userData.baseOpacity * val;
             }
+            if (bokehSystem && bokehSystem.material.uniforms) {
+                bokehSystem.material.uniforms.uOpacity.value = bokehSystem.userData.baseOpacity * val;
+            }
             if (haloInnerSprite) haloInnerSprite.material.opacity = 0.34 * Math.min(val, 1.3);
             if (haloOuterSprite) haloOuterSprite.material.opacity = 0.42 * Math.min(val, 1.3);
+        }
+
+        function applyInterpolatedThemeColors(e) {
+            const f = themeTransition.from;
+            const t = themeTransition.to;
+            const lerpInto = (target, key) => {
+                if (target && f[key] && t[key]) target.copy(f[key]).lerp(t[key], e);
+            };
+            const lerpHex = (key) => _lerpColor.copy(f[key]).lerp(t[key], e);
+
+            if (nebulaUniforms) {
+                lerpInto(nebulaUniforms.uColorDeep.value, 'nebulaDeep');
+                lerpInto(nebulaUniforms.uColorMid.value, 'nebulaMid');
+                lerpInto(nebulaUniforms.uColorHigh.value, 'nebulaHigh');
+                lerpInto(nebulaUniforms.uAuroraColor.value, 'auroraColor');
+            }
+            if (blueprintMaterials.length) {
+                const c = lerpHex('blueprintColor');
+                for (let i = 0; i < blueprintMaterials.length; i++) blueprintMaterials[i].color.copy(c);
+            }
+            if (haloInnerSprite) lerpInto(haloInnerSprite.material.color, 'haloInner');
+            if (haloOuterSprite) lerpInto(haloOuterSprite.material.color, 'haloOuter');
+            if (starUniforms) lerpInto(starUniforms.uTint.value, 'starTint');
+            if (midDustSystem && midDustSystem.material.uniforms) {
+                lerpInto(midDustSystem.material.uniforms.uColor.value, 'midDustColor');
+            }
+            if (foreDustSystem && foreDustSystem.material.uniforms) {
+                lerpInto(foreDustSystem.material.uniforms.uColor.value, 'foreDustColor');
+            }
+            if (bokehSystem && bokehSystem.material.uniforms) {
+                lerpInto(bokehSystem.material.uniforms.uColor.value, 'foreDustColor');
+                lerpInto(bokehSystem.material.uniforms.uSecondary.value, 'arcaneColor');
+            }
+            if (sigilLayers.length) {
+                const cPrim = _lerpColor.copy(f.arcaneColor).lerp(t.arcaneColor, e);
+                for (let i = 0; i < sigilLayers.length; i++) {
+                    if (!sigilLayers[i].useSecondary) sigilLayers[i].mat.color.copy(cPrim);
+                }
+                const cSec = _lerpColor.copy(f.arcaneSecondary).lerp(t.arcaneSecondary, e);
+                for (let i = 0; i < sigilLayers.length; i++) {
+                    if (sigilLayers[i].useSecondary) sigilLayers[i].mat.color.copy(cSec);
+                }
+            }
+            if (filigreeLineMaterials.length) {
+                const cPrim = _lerpColor.copy(f.arcaneColor).lerp(t.arcaneColor, e);
+                for (let i = 0; i < filigreeLineMaterials.length; i++) {
+                    if (!filigreeLineMaterials[i].useSecondary) filigreeLineMaterials[i].mat.color.copy(cPrim);
+                }
+                const cSec = _lerpColor.copy(f.arcaneSecondary).lerp(t.arcaneSecondary, e);
+                for (let i = 0; i < filigreeLineMaterials.length; i++) {
+                    if (filigreeLineMaterials[i].useSecondary) filigreeLineMaterials[i].mat.color.copy(cSec);
+                }
+            }
+            if (filigreeNodeMaterials.length) {
+                const cPrim = _lerpColor.copy(f.arcaneColor).lerp(t.arcaneColor, e);
+                for (let i = 0; i < filigreeNodeMaterials.length; i++) {
+                    if (filigreeNodeMaterials[i].isHalo) filigreeNodeMaterials[i].mat.color.copy(cPrim);
+                }
+                const cSec = _lerpColor.copy(f.arcaneSecondary).lerp(t.arcaneSecondary, e);
+                for (let i = 0; i < filigreeNodeMaterials.length; i++) {
+                    if (!filigreeNodeMaterials[i].isHalo) filigreeNodeMaterials[i].mat.color.copy(cSec);
+                }
+            }
+            if (energyShieldUniforms) {
+                lerpInto(energyShieldUniforms.uColor.value, 'arcaneColor');
+                lerpInto(energyShieldUniforms.uSecondary.value, 'arcaneSecondary');
+            }
+            if (keyLight) lerpInto(keyLight.color, 'keyLight');
+            if (rimLight1) lerpInto(rimLight1.color, 'rimLight1');
+            if (rimLight2) lerpInto(rimLight2.color, 'rimLight2');
+            if (centerLight) lerpInto(centerLight.color, 'centerLight');
+            if (bandMeshes.length) {
+                const c = lerpHex('bandColor');
+                for (let i = 0; i < bandMeshes.length; i++) bandMeshes[i].material.color.copy(c);
+            }
+            if (crystalNodes.length) {
+                const c = lerpHex('sphereEmissive');
+                for (let i = 0; i < crystalNodes.length; i++) crystalNodes[i].color.copy(c);
+            }
+            if (fresnelMesh && fresnelMesh.material.uniforms) {
+                lerpInto(fresnelMesh.material.uniforms.uColor.value, 'fresnelColor');
+                lerpInto(fresnelMesh.material.uniforms.uColor2.value, 'fresnelAccent');
+            }
+        }
+
+        function updateThemeTransition(delta) {
+            if (themeTransition.active) {
+                themeTransition.elapsed += delta;
+                const raw = Math.min(1, themeTransition.elapsed / themeTransition.duration);
+                const ease = 1 - Math.pow(1 - raw, 3);
+                applyInterpolatedThemeColors(ease);
+                if (fresnelMesh && fresnelMesh.material.uniforms) {
+                    fresnelMesh.material.uniforms.uPulse.value = Math.sin(raw * Math.PI);
+                }
+                if (raw >= 1) {
+                    themeTransition.active = false;
+                    if (fresnelMesh && fresnelMesh.material.uniforms) {
+                        fresnelMesh.material.uniforms.uPulse.value = 0;
+                    }
+                }
+            }
+            if (themePulseState.active && themePulseMesh) {
+                themePulseState.elapsed += delta;
+                const raw = Math.min(1, themePulseState.elapsed / themePulseState.duration);
+                const ease = 1 - Math.pow(1 - raw, 3);
+                themePulseMesh.scale.setScalar(1.0 + ease * 3.1);
+                themePulseMesh.material.uniforms.uOpacity.value = Math.sin(raw * Math.PI) * (1 - raw) * 0.85;
+                if (raw >= 1) {
+                    themePulseState.active = false;
+                    themePulseMesh.visible = false;
+                    themePulseMesh.scale.setScalar(1.0);
+                    themePulseMesh.material.uniforms.uOpacity.value = 0;
+                }
+            }
         }
 
         function applyTheme(themeKey) {
@@ -2760,38 +3215,64 @@
             if (!theme) return;
             state.themeKey = themeKey;
 
-            // 更新四重背景与极光色调
-            nebulaUniforms.uColorDeep.value.setHex(theme.nebulaDeep);
-            nebulaUniforms.uColorMid.value.setHex(theme.nebulaMid);
-            nebulaUniforms.uColorHigh.value.setHex(theme.nebulaHigh);
-            nebulaUniforms.uAuroraColor.value.setHex(theme.auroraColor);
-            blueprintMaterials.forEach((m) => m.color.setHex(theme.blueprintColor));
-            haloInnerSprite.material.color.setHex(theme.haloInner);
-            haloOuterSprite.material.color.setHex(theme.haloOuter);
-            starUniforms.uTint.value.setHex(theme.starTint);
-            if (midDustSystem && midDustSystem.material.uniforms) {
-                midDustSystem.material.uniforms.uColor.value.setHex(theme.midDustColor);
-            }
-            if (foreDustSystem && foreDustSystem.material.uniforms) {
-                foreDustSystem.material.uniforms.uColor.value.setHex(theme.foreDustColor);
+            // 记录当前颜色作为起点，在动画循环中做 0.82s 三次缓出丝滑过渡
+            themeTransition.from = {
+                nebulaDeep: nebulaUniforms.uColorDeep.value.clone(),
+                nebulaMid: nebulaUniforms.uColorMid.value.clone(),
+                nebulaHigh: nebulaUniforms.uColorHigh.value.clone(),
+                auroraColor: nebulaUniforms.uAuroraColor.value.clone(),
+                blueprintColor: blueprintMaterials[0] ? blueprintMaterials[0].color.clone() : new THREE.Color(theme.blueprintColor),
+                haloInner: haloInnerSprite.material.color.clone(),
+                haloOuter: haloOuterSprite.material.color.clone(),
+                starTint: starUniforms.uTint.value.clone(),
+                midDustColor: midDustSystem.material.uniforms.uColor.value.clone(),
+                foreDustColor: foreDustSystem.material.uniforms.uColor.value.clone(),
+                arcaneColor: energyShieldUniforms.uColor.value.clone(),
+                arcaneSecondary: energyShieldUniforms.uSecondary.value.clone(),
+                keyLight: keyLight.color.clone(),
+                rimLight1: rimLight1.color.clone(),
+                rimLight2: rimLight2.color.clone(),
+                centerLight: centerLight.color.clone(),
+                bandColor: bandMeshes[0] ? bandMeshes[0].material.color.clone() : new THREE.Color(theme.bandColor),
+                sphereEmissive: crystalNodes[0] ? crystalNodes[0].color.clone() : new THREE.Color(theme.sphereEmissive),
+                fresnelColor: fresnelMesh.material.uniforms.uColor.value.clone(),
+                fresnelAccent: fresnelMesh.material.uniforms.uColor2.value.clone()
+            };
+            themeTransition.to = {
+                nebulaDeep: new THREE.Color(theme.nebulaDeep),
+                nebulaMid: new THREE.Color(theme.nebulaMid),
+                nebulaHigh: new THREE.Color(theme.nebulaHigh),
+                auroraColor: new THREE.Color(theme.auroraColor),
+                blueprintColor: new THREE.Color(theme.blueprintColor),
+                haloInner: new THREE.Color(theme.haloInner),
+                haloOuter: new THREE.Color(theme.haloOuter),
+                starTint: new THREE.Color(theme.starTint),
+                midDustColor: new THREE.Color(theme.midDustColor),
+                foreDustColor: new THREE.Color(theme.foreDustColor),
+                arcaneColor: new THREE.Color(theme.arcaneColor),
+                arcaneSecondary: new THREE.Color(theme.arcaneSecondary),
+                keyLight: new THREE.Color(theme.keyLight),
+                rimLight1: new THREE.Color(theme.rimLight1),
+                rimLight2: new THREE.Color(theme.rimLight2),
+                centerLight: new THREE.Color(theme.centerLight),
+                bandColor: new THREE.Color(theme.bandColor),
+                sphereEmissive: new THREE.Color(theme.sphereEmissive),
+                fresnelColor: new THREE.Color(theme.fresnelColor),
+                fresnelAccent: new THREE.Color(theme.ringPalette[0].accent)
+            };
+            themeTransition.elapsed = 0;
+            themeTransition.active = true;
+
+            // 触发核心共鸣脉冲波纹
+            if (themePulseMesh) {
+                themePulseMesh.material.uniforms.uColor.value.set(theme.arcaneColor);
+                themePulseMesh.scale.setScalar(1.0);
+                themePulseMesh.visible = true;
+                themePulseState.elapsed = 0;
+                themePulseState.active = true;
             }
 
-            // 更新神圣几何全息法阵与球体能量罩色调
-            sigilLayers.forEach((layer) => {
-                layer.mat.color.set(layer.useSecondary ? theme.arcaneSecondary : theme.arcaneColor);
-            });
-            if (energyShieldUniforms) {
-                energyShieldUniforms.uColor.value.set(theme.arcaneColor);
-                energyShieldUniforms.uSecondary.value.set(theme.arcaneSecondary);
-            }
-
-            // 更新灯光
-            keyLight.color.setHex(theme.keyLight);
-            rimLight1.color.setHex(theme.rimLight1);
-            rimLight2.color.setHex(theme.rimLight2);
-            centerLight.color.setHex(theme.centerLight);
-
-            // 更新中心球体 PBR 贴图与金属构件
+            // 更新中心球体 PBR 贴图
             disposeTextureSet(activeSphereTextures);
             activeSphereTextures = createSpherePBRTextures(theme);
             sphereMat.map = activeSphereTextures.map;
@@ -2801,18 +3282,13 @@
             sphereMat.emissiveMap = activeSphereTextures.emissiveMap;
             sphereMat.needsUpdate = true;
 
-            bandMeshes.forEach((m) => m.material.color.setHex(theme.bandColor));
-            crystalNodes.forEach((mat) => mat.color.set(theme.sphereEmissive));
-            fresnelMesh.material.uniforms.uColor.value.setHex(theme.fresnelColor);
-            fresnelMesh.material.uniforms.uColor2.value.set(theme.ringPalette[0].accent);
-
             // 重建圆环 PBR 贴图并更新圆环
             regenerateRingTextures(theme);
             buildRings(state.ringCount);
             // 主题切换后重新应用构图视口偏移，保证构图稳定
             applyCameraViewOffset(window.innerWidth, window.innerHeight);
 
-            // 更新控制台激活态
+            // 更新控制台激活态并同步通知前景特效层
             const dot = document.getElementById('status-dot');
             if (dot) {
                 dot.style.backgroundColor = theme.dotColor;
@@ -2828,6 +3304,11 @@
                 btn.classList.toggle('bg-white/5', !active);
                 btn.classList.toggle('text-white/80', !active);
             });
+            try {
+                window.dispatchEvent(new CustomEvent('mj-theme-change', { detail: { themeKey: state.themeKey } }));
+            } catch (err) {
+                // 忽略
+            }
         }
 
         // ============================================================
@@ -2986,10 +3467,14 @@
             const parX = parallaxState.x;
             const parY = parallaxState.y;
 
-            // 外圈星盘轻微倾斜（幅度约 ±0.03 rad）
+            // 外圈星盘与发丝星轨轻微倾斜（幅度约 ±0.03 rad）
             if (ringsGroup) {
                 ringsGroup.rotation.x = parY * 0.03;
                 ringsGroup.rotation.z = -parX * 0.026;
+            }
+            if (filigreeGroup) {
+                filigreeGroup.rotation.x = parY * 0.042;
+                filigreeGroup.rotation.z = -parX * 0.036;
             }
 
             // 远景天文蓝图反向更小幅度偏移（基值在动画循环中累加）
@@ -3016,6 +3501,11 @@
                 foreDustSystem.position.x = parX * 1.15;
                 foreDustSystem.position.y = parY * 0.82;
                 foreDustSystem.position.z = -parX * 0.25;
+            }
+            if (bokehSystem) {
+                bokehSystem.position.x = parX * 2.15;
+                bokehSystem.position.y = parY * 1.45;
+                bokehSystem.position.z = -parX * 0.35;
             }
 
             // 背光光晕与神圣几何法阵随镜头微移
@@ -3081,17 +3571,21 @@
 
             // 3D 视差：基于相机与环组定位叠加偏移，先于动画旋转更新
             updateParallax(delta);
+            // 丝滑主题颜色缓动与核心共鸣脉冲（手动暂停时也能丝滑完成切主题）
+            updateThemeTransition(delta);
 
             if (!state.isPaused) {
                 const step = delta * state.speed;
                 animTime += step;
 
-                // 深空星云流动、星辰闪烁、金尘漂移与球体能量罩脉冲
+                // 深空星云流动、星辰闪烁、金尘/前景光斑漂移与球体能量罩/菲涅尔微光
                 if (nebulaUniforms) nebulaUniforms.uTime.value += step;
                 if (starUniforms) starUniforms.uTime.value += step;
                 if (energyShieldUniforms) energyShieldUniforms.uTime.value += step;
+                if (fresnelMesh && fresnelMesh.material.uniforms) fresnelMesh.material.uniforms.uTime.value += step;
                 if (midDustSystem && midDustSystem.material.uniforms) midDustSystem.material.uniforms.uTime.value += step;
                 if (foreDustSystem && foreDustSystem.material.uniforms) foreDustSystem.material.uniforms.uTime.value += step;
+                if (bokehSystem && bokehSystem.material.uniforms) bokehSystem.material.uniforms.uTime.value += step;
 
                 // 神圣几何全息法阵多层交错旋转、微呼吸与长周期明暗呼吸
                 const breath = 1.0 + Math.sin(animTime * 0.9) * 0.025;
@@ -3149,6 +3643,15 @@
                 for (let i = 0; i < ringPulseUniforms.length; i++) {
                     ringPulseUniforms[i].uTime.value += step;
                 }
+
+                // 发丝星轨与游走星辰节点黄金比例慢速旋转
+                for (let i = 0; i < filigreeOrbits.length; i++) {
+                    const fo = filigreeOrbits[i];
+                    fo.spinGroup.rotation.y += fo.speed * step;
+                    for (let j = 0; j < fo.nodes.length; j++) {
+                        fo.nodes[j].diamond.rotation.y += step * 1.6;
+                    }
+                }
             }
 
             composer.render();
@@ -3187,6 +3690,9 @@
                 if (foreDustSystem && foreDustSystem.material.uniforms) {
                     foreDustSystem.material.uniforms.uPixelRatio.value = dpr;
                 }
+                if (bokehSystem && bokehSystem.material.uniforms) {
+                    bokehSystem.material.uniforms.uPixelRatio.value = dpr;
+                }
             });
 
             // 主题切换
@@ -3194,6 +3700,13 @@
                 btn.addEventListener('click', () => {
                     applyTheme(btn.dataset.theme);
                     scheduleSaveUserSettings(true);
+                });
+            });
+
+            // 一键氛围预设切换
+            document.querySelectorAll('.preset-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    applyVibePreset(btn.dataset.preset);
                 });
             });
 
@@ -3214,6 +3727,7 @@
             speedSlider.addEventListener('input', (e) => {
                 state.speed = parseFloat(e.target.value);
                 speedValue.textContent = `${state.speed.toFixed(1)}x`;
+                updatePresetButtons();
                 scheduleSaveUserSettings(false);
             });
 
@@ -3224,6 +3738,7 @@
                 state.bloomStrength = parseFloat(e.target.value);
                 bloomPass.strength = state.bloomStrength;
                 bloomValue.textContent = state.bloomStrength.toFixed(2);
+                updatePresetButtons();
                 scheduleSaveUserSettings(false);
             });
 
@@ -3234,6 +3749,7 @@
                 const val = parseFloat(e.target.value);
                 bgValue.textContent = val.toFixed(2);
                 applyBgDensity(val);
+                updatePresetButtons();
                 scheduleSaveUserSettings(false);
             });
 
@@ -3244,6 +3760,7 @@
                 const val = parseFloat(e.target.value);
                 arcaneValue.textContent = val.toFixed(2);
                 applyArcaneIntensity(val);
+                updatePresetButtons();
                 scheduleSaveUserSettings(false);
             });
 
@@ -3571,8 +4088,7 @@
         // 13. 启动入口
         // ============================================================
         window.addEventListener('load', () => {
-            // 使用 setTimeout(..., 0) 替代 rAF 启动初始化：即使壁纸在最大化窗口遮挡下冷启动（document.hidden=true），
-            // 也能立即完成场景与 WebGL 上下文初始化（同时 ensureRenderLoop 仍保持休眠零空转）
+            // 避免 WebView2 宿主刚 Reparent 到桌面时首帧 rAF 排队延迟（冷启动提速 ~300ms）
             setTimeout(() => {
                 loadUserSettings();
                 initScene();
