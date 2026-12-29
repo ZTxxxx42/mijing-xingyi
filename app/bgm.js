@@ -1,7 +1,9 @@
-/* 秘境星仪 — 主题配乐播放引擎 (外部 M4A 成品优先 + 实时降噪/响度母带 + 合成兜底)
+/* 秘境星仪 — 主题配乐播放引擎 (外部 M4A 成品优先 + 柔和母带链 + 合成兜底)
  * - 优先循环播放 app/audio/<theme>.m4a（黑曜鎏金 / 苍穹秘银 / 秘境翡翠 / 虚空紫晶）
- * - 通过 AudioContext.createMediaElementSource 接入实时降噪与响度母带链：
- *     次声波高通(42Hz) -> 低频暖度 -> 中频去嗡 -> 空气感微提 -> 胶合压缩 -> 砖墙限幅(-1.2dB)
+ * - 通过 AudioContext.createMediaElementSource 接入“先稳峰、再塑形、轻胶合”母带链：
+ *     次声波高通(38Hz) -> 280Hz去箱音(-3.0dB) -> 3kHz主旋律微提(+1.2dB) -> 8.5kHz高架去毛刺(-6.5dB)
+ *     -> 柔和胶合压缩(-14dB, 2.2:1) -> 砖墙限幅(-1.5dB, 12:1)
+ * - 切歌时增加短包络淡出/淡入，避免切歌瞬间爆音
  * - 内置 AnalyserNode 驱动 3D 音频律动；保留机械钟表擒纵滴答声与休眠自动淡出恢复
  */
 (function () {
@@ -10,11 +12,11 @@
   var STORAGE_KEY = 'mijing_xingyi_bgm_v1';
 
   var AUDIO_FILES = {
-    obsidianGold: { src: './audio/obsidian-gold.m4a', title: '黑曜鎏金', trim: 1.25 },
-    celestialSilver: { src: './audio/celestial-silver.m4a', title: '苍穹秘银', trim: 1.28 },
-    arcaneEmerald: { src: './audio/arcane-emerald.m4a', title: '秘境翡翠', trim: 1.26 },
-    emeraldSanctum: { src: './audio/arcane-emerald.m4a', title: '秘境翡翠', trim: 1.26 },
-    voidAmethyst: { src: './audio/void-amethyst.m4a', title: '虚空紫晶', trim: 1.24 }
+    obsidianGold: { src: './audio/obsidian-gold.m4a', title: '黑曜鎏金', trim: 1.04 },
+    celestialSilver: { src: './audio/celestial-silver.m4a', title: '苍穹秘银', trim: 1.08 },
+    arcaneEmerald: { src: './audio/arcane-emerald.m4a', title: '秘境翡翠', trim: 1.06 },
+    emeraldSanctum: { src: './audio/arcane-emerald.m4a', title: '秘境翡翠', trim: 1.06 },
+    voidAmethyst: { src: './audio/void-amethyst.m4a', title: '虚空紫晶', trim: 1.02 }
   };
 
   var state = {
@@ -60,6 +62,7 @@
   var tickParity = 0;
   var currentLoadedKey = '';
   var fallbackTimer = null;
+  var themeSwitchTimer = null;
 
   function getTrack() {
     return AUDIO_FILES[state.themeKey] || AUDIO_FILES.obsidianGold;
@@ -75,48 +78,48 @@
       return false;
     }
 
-    // 实时降噪与响度提升母带链（无需外部 ffmpeg）
+    // 先稳峰、再塑形、轻胶合母带链（减少抽吸感与高频毛刺）
     var subHp = actx.createBiquadFilter();
     subHp.type = 'highpass';
-    subHp.frequency.value = 42; // 切除底噪/隆隆声
+    subHp.frequency.value = 38;
     subHp.Q.value = 0.7;
 
     var mudCut = actx.createBiquadFilter();
     mudCut.type = 'peaking';
-    mudCut.frequency.value = 260;
-    mudCut.Q.value = 1.4;
-    mudCut.gain.value = -2.2; // 清理中低频浑浊底噪
-
-    var hissCut = actx.createBiquadFilter();
-    hissCut.type = 'highshelf';
-    hissCut.frequency.value = 9200;
-    hissCut.gain.value = -4.5; // 压制高频嘶嘶底噪/压缩伪影
+    mudCut.frequency.value = 280;
+    mudCut.Q.value = 1.3;
+    mudCut.gain.value = -3.0;
 
     var presence = actx.createBiquadFilter();
     presence.type = 'peaking';
-    presence.frequency.value = 3200;
+    presence.frequency.value = 3000;
     presence.Q.value = 1.0;
-    presence.gain.value = 1.8; // 提升旋律清晰度
+    presence.gain.value = 1.2;
+
+    var hissCut = actx.createBiquadFilter();
+    hissCut.type = 'highshelf';
+    hissCut.frequency.value = 8500;
+    hissCut.gain.value = -6.5;
 
     var glueComp = actx.createDynamicsCompressor();
-    glueComp.threshold.value = -18;
-    glueComp.knee.value = 16;
-    glueComp.ratio.value = 3.5;
-    glueComp.attack.value = 0.008;
-    glueComp.release.value = 0.22;
+    glueComp.threshold.value = -14;
+    glueComp.knee.value = 20;
+    glueComp.ratio.value = 2.2;
+    glueComp.attack.value = 0.015;
+    glueComp.release.value = 0.30;
 
     var limiter = actx.createDynamicsCompressor();
-    limiter.threshold.value = -1.2;
-    limiter.knee.value = 1.5;
-    limiter.ratio.value = 20;
-    limiter.attack.value = 0.001;
-    limiter.release.value = 0.09;
+    limiter.threshold.value = -1.5;
+    limiter.knee.value = 2.0;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
 
     musicGain = actx.createGain();
-    musicGain.gain.value = 1.65; // 提升成品曲目整体响度，交给压缩器与限幅器兜底
+    musicGain.gain.value = 1.30;
 
     tickGain = actx.createGain();
-    tickGain.gain.value = 0.16; // 滴答声适度收敛，不盖过音乐
+    tickGain.gain.value = 0.14;
 
     masterGain = actx.createGain();
     masterGain.gain.value = 0.0001;
@@ -163,6 +166,13 @@
     if (fallbackTimer) {
       clearInterval(fallbackTimer);
       fallbackTimer = null;
+    }
+  }
+
+  function clearThemeSwitchTimer() {
+    if (themeSwitchTimer) {
+      clearTimeout(themeSwitchTimer);
+      themeSwitchTimer = null;
     }
   }
 
@@ -262,15 +272,18 @@
     if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
   }
 
-  function syncGain() {
+  function syncGain(timeConstant) {
     if (!actx || !masterGain) return;
     var now = actx.currentTime;
     var tr = getTrack();
     var trim = typeof tr.trim === 'number' && isFinite(tr.trim) ? tr.trim : 1.0;
     var safeVol = Math.min(1.0, Math.max(0, state.volume * trim));
     var target = (state.enabled && !state.suspended) ? Math.max(0.0001, safeVol) : 0.0001;
+    var tc = (typeof timeConstant === 'number' && isFinite(timeConstant))
+      ? timeConstant
+      : (state.enabled && !state.suspended ? 0.18 : 0.12);
     masterGain.gain.cancelScheduledValues(now);
-    masterGain.gain.setTargetAtTime(target, now, state.enabled && !state.suspended ? 0.20 : 0.14);
+    masterGain.gain.setTargetAtTime(target, now, tc);
     if (audioEl) {
       audioEl.volume = 1.0;
     }
@@ -284,6 +297,7 @@
 
   function setEnabled(want) {
     state.enabled = !!want;
+    clearThemeSwitchTimer();
     if (state.enabled) {
       if (!ensureAudioGraph()) {
         state.enabled = false;
@@ -293,7 +307,7 @@
       if (actx && actx.state === 'suspended') {
         try { actx.resume(); } catch (e) {}
       }
-      syncGain();
+      syncGain(0.18);
       loadAndPlayThemeAudio();
       startLoops();
     } else {
@@ -302,7 +316,7 @@
       if (audioEl) {
         try { audioEl.pause(); } catch (e) {}
       }
-      syncGain();
+      syncGain(0.10);
     }
     emitChange();
     return state.enabled;
@@ -316,7 +330,7 @@
     if (typeof vol !== 'number' || !isFinite(vol)) return;
     state.volume = Math.max(0, Math.min(1, vol));
     saveState();
-    syncGain();
+    syncGain(0.10);
     emitChange();
   }
 
@@ -329,9 +343,16 @@
   function setTheme(themeKey) {
     if (!AUDIO_FILES[themeKey] || state.themeKey === themeKey) return;
     state.themeKey = themeKey;
+    clearThemeSwitchTimer();
     if (actx && state.enabled && !state.suspended) {
-      syncGain();
-      loadAndPlayThemeAudio();
+      // 短淡出再切曲并淡入，避免切歌瞬间爆音
+      syncGain(0.045);
+      themeSwitchTimer = setTimeout(function () {
+        themeSwitchTimer = null;
+        if (!state.enabled || state.suspended) return;
+        loadAndPlayThemeAudio();
+        syncGain(0.16);
+      }, 95);
     }
     emitChange();
   }
@@ -340,6 +361,7 @@
     var next = !!isSusp;
     if (state.suspended === next) return;
     state.suspended = next;
+    clearThemeSwitchTimer();
     if (actx) {
       if (next) {
         stopLoops();
@@ -347,12 +369,12 @@
         if (audioEl) {
           try { audioEl.pause(); } catch (e) {}
         }
-        syncGain();
+        syncGain(0.10);
       } else if (state.enabled) {
         if (actx.state === 'suspended') {
           try { actx.resume(); } catch (e) {}
         }
-        syncGain();
+        syncGain(0.18);
         loadAndPlayThemeAudio();
         startLoops();
       }
