@@ -17,6 +17,10 @@
  *
  * 结果写入 release/perf-native.txt。
  *
+ * 测试隔离：原生宿主通过 smoke.launchHost → smoke.buildHostEnv 启动，默认注入
+ * MIJING_TEST_NO_UPDATE=1（彻底禁用自动更新，不联网/不调度）与 MIJING_TEST_NO_SYSTEM_CURSOR=1；
+ * 旧 Electron 对比进程同样注入 MIJING_TEST_NO_UPDATE=1，保证性能采样全程离线。
+ *
  * 用法：
  *   node scripts/perf.js [--exe <path>] [--port 9333] [--runs 3]
  */
@@ -481,6 +485,7 @@ async function oldElectronRun({ port, settleMs = 6000, cpuWindowMs = 10000 }) {
   let stdoutTail = '';
   const child = spawn(OLD_EXE, [`--remote-debugging-port=${port}`], {
     cwd: path.dirname(OLD_EXE),
+    env: { ...process.env, MIJING_TEST_NO_UPDATE: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: false,
   });
@@ -1038,7 +1043,11 @@ async function main() {
   process.exitCode = summary.ok ? 0 : 1;
 }
 
-main().catch((e) => {
-  console.error('PERF_FAILED:', (e && e.stack) || e);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((e) => {
+    console.error('PERF_FAILED:', (e && e.stack) || e);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { main };

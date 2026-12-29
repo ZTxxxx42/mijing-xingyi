@@ -16,7 +16,7 @@ namespace MijingXingyi
 {
     internal static class Program
     {
-        private const string APP_VERSION = "2.2.0";
+        internal const string APP_VERSION = "2.2.0";
         private const string APP_TITLE = "秘境星仪";
         private const string MUTEX_NAME = "Local\\MijingXingyi_SingleInstance";
         private const string ACTIVATE_EVENT_NAME = "Local\\MijingXingyi_Activate";
@@ -24,6 +24,7 @@ namespace MijingXingyi
         private const int ACTIVATE_OPEN_RETRY_COUNT = 10;
         private const int ACTIVATE_OPEN_RETRY_DELAY_MS = 100;
         private const string RESTORE_CURSORS_ARG = "--restore-cursors";
+        private const string CHECK_UPDATE_ARG = "--check-update";
 
         // 委托保存为静态字段，避免被 GC 回收导致原生回调失效
         private static EventHandler processExitHandler;
@@ -39,6 +40,12 @@ namespace MijingXingyi
             {
                 CursorManager.RestoreHard();
                 return 0;
+            }
+
+            // 更新检查 CLI：不启动 UI、不抢 Mutex、不读写设置、不下载 MSI，仅输出单行 JSON
+            if (HasCheckUpdateArg(args))
+            {
+                return UpdateManager.RunCheckCli(args);
             }
 
             bool createdNew;
@@ -241,6 +248,16 @@ namespace MijingXingyi
             for (int i = 0; i < args.Length; i++)
             {
                 if (string.Equals(args[i], RESTORE_CURSORS_ARG, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        private static bool HasCheckUpdateArg(string[] args)
+        {
+            if (args == null) return false;
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], CHECK_UPDATE_ARG, StringComparison.OrdinalIgnoreCase)) return true;
             }
             return false;
         }

@@ -176,6 +176,31 @@
                 </button>
             </div>
 
+            <!-- 更新提示区：仅桌面端（宿主发送 updateStatus 且非 disabled）显示；浏览器独立预览保持 hidden -->
+            <div id="update-section" class="hidden" aria-live="polite">
+                <!-- 常规行：无更新 / 空闲 / 检查中 -->
+                <div id="update-compact">
+                    <span id="update-compact-text">当前版本</span>
+                    <button id="btn-update-check" type="button">检查更新</button>
+                </div>
+                <!-- 新版本 / 下载 / 就绪 / 错误 / 安装中 提示条 -->
+                <div id="update-banner" class="hidden">
+                    <div class="mj-update-head">
+                        <span id="update-dot" aria-hidden="true"></span>
+                        <span id="update-title">发现新版本</span>
+                        <span id="update-version"></span>
+                    </div>
+                    <div id="update-sub"></div>
+                    <div id="update-progress-wrap" class="hidden">
+                        <div id="update-progress-fill"></div>
+                    </div>
+                    <div class="mj-update-actions">
+                        <button id="btn-update-primary" type="button">立即更新</button>
+                        <button id="btn-update-notes" type="button">查看</button>
+                    </div>
+                </div>
+            </div>
+
             <!-- 圆环数量滑块 (3-8, 默认 6) -->
             <div class="mb-3">
                 <div class="flex items-center justify-between text-xs mb-1">
@@ -3107,6 +3132,235 @@
                 });
             }
         }
+
+        // ============================================================
+        // 12.1 控制台更新区（仅桌面宿主：只渲染宿主下发的 updateStatus 快照，不联网、不存设置）
+        // ============================================================
+        const updateUiState = {
+            lastState: '',
+            state: '',
+            version: '',
+            notesUrl: '',
+            manualCheck: false
+        };
+
+        // 仅宿主模式（window.chrome.webview 存在）启用更新区；浏览器独立预览保持隐藏且不绑定任何逻辑
+        function isUpdateHostMode() {
+            try {
+                return !!(window.chrome && window.chrome.webview);
+            } catch (err) {
+                return false;
+            }
+        }
+
+        // 上行消息统一经 webview.postMessage 交给宿主处理（打开链接、下载、安装等均由宿主执行）
+        function postUpdate(msg) {
+            try {
+                const w = window.chrome && window.chrome.webview;
+                if (w && typeof w.postMessage === 'function') w.postMessage(msg);
+            } catch (err) {
+                // 忽略
+            }
+        }
+
+        // 宿主 version 字段不带 v 前缀（如 "2.4.0"），展示前统一补 v
+        function formatUpdateVersion(v) {
+            const s = v == null ? '' : String(v).trim();
+            if (!s) return '';
+            return (s.charAt(0) === 'v' || s.charAt(0) === 'V') ? s : ('v' + s);
+        }
+
+        function renderUpdateStatus(snapshot) {
+            if (!isUpdateHostMode()) return;
+            const section = document.getElementById('update-section');
+            const compact = document.getElementById('update-compact');
+            const compactText = document.getElementById('update-compact-text');
+            const btnCheck = document.getElementById('btn-update-check');
+            const banner = document.getElementById('update-banner');
+            const title = document.getElementById('update-title');
+            const versionEl = document.getElementById('update-version');
+            const sub = document.getElementById('update-sub');
+            const progressWrap = document.getElementById('update-progress-wrap');
+            const progressFill = document.getElementById('update-progress-fill');
+            const btnPrimary = document.getElementById('btn-update-primary');
+            const btnNotes = document.getElementById('btn-update-notes');
+            if (!section || !compact || !compactText || !btnCheck || !banner || !title ||
+                !versionEl || !sub || !progressWrap || !progressFill || !btnPrimary || !btnNotes) {
+                return;
+            }
+
+            const s = (snapshot && typeof snapshot === 'object') ? snapshot : null;
+            const st = (s && typeof s.state === 'string') ? s.state : '';
+            const prev = updateUiState.lastState;
+
+            // 无状态 / disabled：整块隐藏
+            if (!s || !st || st === 'disabled') {
+                section.classList.add('hidden');
+                updateUiState.lastState = st;
+                updateUiState.state = '';
+                updateUiState.version = '';
+                updateUiState.notesUrl = '';
+                updateUiState.manualCheck = false;
+                return;
+            }
+
+            const curVer = formatUpdateVersion(s.currentVersion);
+            const ver = formatUpdateVersion(s.version || '');
+            const notesUrl = (typeof s.notesUrl === 'string') ? s.notesUrl : '';
+            const progressRaw = (typeof s.progress === 'number' && isFinite(s.progress)) ? s.progress : -1;
+            const progress = Math.max(-1, Math.min(100, progressRaw));
+
+            // 记录当前快照关键信息，供按钮点击时决定上行消息
+            updateUiState.state = st;
+            updateUiState.version = ver;
+            updateUiState.notesUrl = notesUrl;
+
+            section.classList.remove('hidden');
+
+            if (st === 'idle' || st === 'up_to_date' || st === 'checking' || (st !== 'available' && st !== 'verifying' && st !== 'downloading' && st !== 'ready' && st !== 'error' && st !== 'installing')) {
+                // compact 态
+                compact.classList.remove('hidden');
+                banner.classList.add('hidden');
+                progressWrap.classList.add('hidden');
+                progressWrap.classList.remove('mj-indeterminate');
+                progressFill.style.width = '0%';
+                if (st === 'checking') {
+                    compactText.textContent = '正在检查更新…';
+                    btnCheck.disabled = true;
+                } else {
+                    compactText.textContent = '当前版本' + (curVer ? ' ' + curVer : '') + (st === 'up_to_date' ? ' · 已是最新' : '');
+                    btnCheck.disabled = false;
+                }
+            } else {
+                // banner 态
+                compact.classList.add('hidden');
+                banner.classList.remove('hidden');
+                btnPrimary.disabled = false;
+                btnNotes.classList.remove('hidden');
+                btnNotes.disabled = !notesUrl;
+                progressWrap.classList.remove('hidden');
+                progressWrap.classList.remove('mj-indeterminate');
+
+                if (st === 'available' || st === 'verifying') {
+                    title.textContent = '发现新版本' + (ver ? ' ' + ver : '');
+                    versionEl.textContent = ver;
+                    sub.textContent = st === 'verifying' ? '正在校验安装包…' : '发现新版本，准备下载…';
+                    if (progress >= 0) {
+                        progressFill.style.width = progress + '%';
+                    } else {
+                        progressWrap.classList.add('mj-indeterminate');
+                    }
+                    btnPrimary.textContent = '立即更新';
+                } else if (st === 'downloading') {
+                    title.textContent = '发现新版本' + (ver ? ' ' + ver : '');
+                    versionEl.textContent = ver;
+                    if (progress >= 0) {
+                        progressFill.style.width = progress + '%';
+                        sub.textContent = '正在下载更新 ' + Math.round(progress) + '%';
+                    } else {
+                        progressWrap.classList.add('mj-indeterminate');
+                        sub.textContent = '正在下载更新…';
+                    }
+                    btnPrimary.textContent = '下载中…';
+                    btnPrimary.disabled = true;
+                } else if (st === 'ready') {
+                    title.textContent = '更新' + (ver ? ' ' + ver : '') + ' 已就绪';
+                    versionEl.textContent = ver;
+                    sub.textContent = s.autoInstall === true
+                        ? '已通过完整性校验，即将自动安装并重启'
+                        : '已通过完整性校验，点击立即安装，应用将自动重启';
+                    progressFill.style.width = '100%';
+                    btnPrimary.textContent = '立即更新';
+                } else if (st === 'error') {
+                    title.textContent = ver ? ('更新 ' + ver + ' 失败') : '更新失败';
+                    versionEl.textContent = ver;
+                    sub.textContent = (typeof s.error === 'string' && s.error) ? s.error : '更新失败，请稍后重试';
+                    progressWrap.classList.add('hidden');
+                    progressFill.style.width = '0%';
+                    btnPrimary.textContent = '重试';
+                } else {
+                    // installing
+                    title.textContent = ver ? ('正在安装更新 ' + ver + '…') : '正在安装更新…';
+                    versionEl.textContent = ver;
+                    sub.textContent = '应用即将自动重启';
+                    progressWrap.classList.add('hidden');
+                    progressFill.style.width = '0%';
+                    btnPrimary.textContent = '正在更新…';
+                    btnPrimary.disabled = true;
+                    btnNotes.classList.add('hidden');
+                }
+            }
+
+            // 状态迁移提示（复用现有 toast；初次空 prev 不弹，避免页面加载时误提示）
+            if (st === 'ready' && prev && prev !== 'ready') {
+                showToast('更新' + (ver ? ' ' + ver : '') + ' 已就绪');
+            } else if (st === 'installing' && prev && prev !== 'installing') {
+                showToast('正在安装更新，即将重启…');
+            } else if (st === 'up_to_date' && updateUiState.manualCheck) {
+                showToast('已是最新版本');
+            }
+            if (st === 'checking') {
+                // 保留手动检查标记，等待检查结果
+            } else {
+                updateUiState.manualCheck = false;
+            }
+            updateUiState.lastState = st;
+        }
+
+        function initUpdateUi() {
+            // 浏览器独立预览：不绑定监听、不发消息，更新区保持 hidden
+            if (!isUpdateHostMode()) return;
+            const btnCheck = document.getElementById('btn-update-check');
+            const btnPrimary = document.getElementById('btn-update-primary');
+            const btnNotes = document.getElementById('btn-update-notes');
+
+            if (btnCheck) {
+                btnCheck.addEventListener('click', () => {
+                    updateUiState.manualCheck = true;
+                    postUpdate({ type: 'checkUpdate' });
+                });
+            }
+            if (btnPrimary) {
+                btnPrimary.addEventListener('click', () => {
+                    const st = updateUiState.state;
+                    if (st === 'error') {
+                        if (updateUiState.version) {
+                            postUpdate({ type: 'downloadUpdate' });
+                        } else {
+                            updateUiState.manualCheck = true;
+                            postUpdate({ type: 'checkUpdate' });
+                        }
+                    } else if (st === 'available' || st === 'verifying' || st === 'downloading' || st === 'ready') {
+                        postUpdate({ type: 'installUpdate' });
+                    } else if (st === 'idle' || st === 'up_to_date') {
+                        updateUiState.manualCheck = true;
+                        postUpdate({ type: 'checkUpdate' });
+                    }
+                });
+            }
+            if (btnNotes) {
+                btnNotes.addEventListener('click', () => {
+                    if (!updateUiState.notesUrl) return;
+                    // 只发触发消息，URL 由宿主自行校验并打开，页面不接触外部链接
+                    postUpdate({ type: 'openUpdateNotes' });
+                });
+            }
+
+            window.addEventListener('mj-update-status', (e) => {
+                renderUpdateStatus(e && e.detail);
+            });
+
+            // 初始快照：宿主可能早于页面脚本下发 updateStatus，读取 __MJ_HOST__.update 补渲染一次
+            let initial = null;
+            try {
+                initial = window.__MJ_HOST__ && window.__MJ_HOST__.update;
+            } catch (err) {
+                initial = null;
+            }
+            if (initial) renderUpdateStatus(initial);
+        }
+
+        initUpdateUi();
 
         // ============================================================
         // 13. 启动入口

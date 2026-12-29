@@ -7,7 +7,9 @@
 //   3. 把控制台可见性、命中矩形（面板/圆形按钮）与右下热区矩形通过 postMessage 上报给宿主，
 //      由宿主的输入转发器（InputForwarder）决定是否把鼠标事件转发到页面；
 //   4. 宿主状态桥：接收 cursorSetting / fullscreenApp 并同步到控制台按钮、html.mj-fullscreen-app、
-//      window.__MJ_HOST__ 与自定义事件；宿主模式下拦截 #btn-cursor 点击并上报 setCursor。
+//      window.__MJ_HOST__ 与自定义事件；宿主模式下拦截 #btn-cursor 点击并上报 setCursor；
+//   5. 更新状态桥：接收 updateStatus 快照，写入 window.__MJ_HOST__.update 并派发 mj-update-status 事件，
+//      页面据此渲染控制台更新区（只转发状态，不发起任何网络请求）。
 'use strict';
 
 (function () {
@@ -155,9 +157,10 @@
   // 宿主默认开启自定义光标（CursorManager 无持久化设置时默认启用），收到 cursorSetting 后以宿主为准
   var hostCursorEnabled = true;
   var hostFullscreenApp = false;
+  var hostUpdate = null;
   var cursorClickBound = false;
 
-  // 事件派发到 window（页面通过监听 mj-cursor-setting / mj-fullscreen-state 响应）
+  // 事件派发到 window（页面通过监听 mj-cursor-setting / mj-fullscreen-state / mj-update-status 响应）
   function emit(name, detail) {
     try {
       window.dispatchEvent(new CustomEvent(name, { detail: detail }));
@@ -176,6 +179,7 @@
       }
       s.cursorEnabled = !!hostCursorEnabled;
       s.fullscreenApp = !!hostFullscreenApp;
+      s.update = hostUpdate;
     } catch (err) {
       // 忽略
     }
@@ -694,6 +698,11 @@
     } else if (m.type === 'fullscreenApp') {
       // 宿主检测到全屏应用状态变化：切换 html.mj-fullscreen-app 并通知页面
       applyFullscreenApp(!!m.active);
+    } else if (m.type === 'updateStatus') {
+      // 宿主下发更新状态快照：存入 __MJ_HOST__.update 并派发 mj-update-status
+      hostUpdate = m;
+      publishHostState();
+      emit('mj-update-status', m);
     }
   }
 

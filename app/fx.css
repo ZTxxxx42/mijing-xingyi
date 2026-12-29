@@ -91,11 +91,19 @@ html.mj-custom-cursor .theme-btn,
 html.mj-custom-cursor #btn-guide,
 html.mj-custom-cursor #btn-toggle-ui,
 html.mj-custom-cursor #btn-cursor,
+html.mj-custom-cursor #btn-update-check,
+html.mj-custom-cursor #btn-update-primary,
+html.mj-custom-cursor #btn-update-notes,
 html.mj-custom-cursor .mj-ob-skip,
 html.mj-custom-cursor .mj-ob-step-dot,
 html.mj-custom-cursor .mj-ob-btn-ghost,
 html.mj-custom-cursor .mj-ob-btn-primary {
   cursor: var(--mj-cursor-pointer) !important;
+}
+
+/* 更新区禁用按钮恢复原生默认光标，避免看起来可点击 */
+html.mj-custom-cursor #update-section button:disabled {
+  cursor: default !important;
 }
 
 /* 滑块拇指伪元素需按引擎分开成条：Chromium 不识别 ::-moz-range-thumb、
@@ -131,11 +139,18 @@ html.mj-custom-cursor.mj-cursor-idle .theme-btn,
 html.mj-custom-cursor.mj-cursor-idle #btn-guide,
 html.mj-custom-cursor.mj-cursor-idle #btn-toggle-ui,
 html.mj-custom-cursor.mj-cursor-idle #btn-cursor,
+html.mj-custom-cursor.mj-cursor-idle #btn-update-check,
+html.mj-custom-cursor.mj-cursor-idle #btn-update-primary,
+html.mj-custom-cursor.mj-cursor-idle #btn-update-notes,
 html.mj-custom-cursor.mj-cursor-idle .mj-ob-skip,
 html.mj-custom-cursor.mj-cursor-idle .mj-ob-step-dot,
 html.mj-custom-cursor.mj-cursor-idle .mj-ob-btn-ghost,
 html.mj-custom-cursor.mj-cursor-idle .mj-ob-btn-primary {
   cursor: var(--mj-cursor-pointer) !important;
+}
+
+html.mj-custom-cursor.mj-cursor-idle #update-section button:disabled {
+  cursor: default !important;
 }
 
 html.mj-custom-cursor.mj-cursor-idle input[type="range"]::-webkit-slider-thumb {
@@ -182,6 +197,9 @@ html.mj-custom-cursor body.mj-exiting input[type="radio"],
 html.mj-custom-cursor body.mj-exiting .theme-btn,
 html.mj-custom-cursor body.mj-exiting #btn-guide,
 html.mj-custom-cursor body.mj-exiting #btn-toggle-ui,
+html.mj-custom-cursor body.mj-exiting #btn-update-check,
+html.mj-custom-cursor body.mj-exiting #btn-update-primary,
+html.mj-custom-cursor body.mj-exiting #btn-update-notes,
 html.mj-custom-cursor body.mj-exiting .mj-ob-skip,
 html.mj-custom-cursor body.mj-exiting .mj-ob-step-dot,
 html.mj-custom-cursor body.mj-exiting .mj-ob-btn-ghost,
@@ -415,4 +433,198 @@ html.mj-custom-cursor body.mj-exiting input[type="range"]::-moz-range-thumb {
 }
 .mj-ob-btn-primary:active {
   transform: translateY(0) scale(0.97);
+}
+
+/* ---- 控制台更新区（仅桌面宿主收到 updateStatus 且非 disabled 时显示）----
+   静态 Tailwind 产物不包含更新区用到的全部原子类，这里以 id/自有类名完整声明样式。 */
+/* .hidden 兜底：下方按 id 设置的 display 会压过 Tailwind 的 .hidden，统一强制隐藏 */
+#update-section.hidden,
+#update-section .hidden {
+  display: none !important;
+}
+
+#update-section {
+  margin-bottom: 0.875rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+}
+
+#update-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+#update-compact-text {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#btn-update-check {
+  flex-shrink: 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--mj-secondary);
+  cursor: pointer;
+  transition: background 0.18s ease, opacity 0.18s ease;
+}
+#btn-update-check:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+#update-banner {
+  display: block;
+  padding: 0.625rem 0.75rem;
+}
+
+.mj-update-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#update-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--mj-accent);
+  box-shadow: 0 0 8px var(--mj-accent);
+}
+
+#update-title {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mj-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#update-version {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+#update-sub {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.55);
+  word-break: break-word;
+}
+
+#update-progress-wrap {
+  display: block;
+  margin-top: 8px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.10);
+  overflow: hidden;
+}
+
+#update-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--mj-accent-strong), var(--mj-accent));
+  transition: width 0.2s ease;
+}
+
+/* 下载进度未知（progress = -1）：不确定进度条往复滑动 */
+#update-progress-wrap.mj-indeterminate #update-progress-fill {
+  width: 35% !important;
+  transition: none;
+  animation: mj-update-slide 1.1s linear infinite;
+}
+
+@keyframes mj-update-slide {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(320%); }
+}
+
+.mj-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 10px;
+}
+
+#btn-update-primary {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.375rem 0.625rem;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--mj-accent), var(--mj-accent-strong));
+  color: #141008;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 4px 14px var(--mj-glow-soft);
+  transition: filter 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
+}
+#btn-update-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+#btn-update-primary:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+#btn-update-notes {
+  flex-shrink: 0;
+  padding: 0.375rem 0.625rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background 0.18s ease, opacity 0.18s ease;
+}
+#btn-update-notes:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+#update-section button:disabled {
+  opacity: 0.5;
+  cursor: default !important;
+  filter: none;
+  transform: none;
+  box-shadow: none;
+}
+
+/* 退出壁纸时更新区随控制台一起淡出（#update-section 为 .xg-console 后代，此处显式兜底） */
+body.mj-exiting #update-section {
+  transition: opacity 0.16s ease-out !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #update-progress-wrap.mj-indeterminate #update-progress-fill {
+    animation-duration: 2.4s;
+  }
+  #update-progress-fill {
+    transition: none;
+  }
 }

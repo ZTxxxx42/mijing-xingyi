@@ -19,6 +19,12 @@
  *   - 测试隔离（MIJING_TEST_NO_SYSTEM_CURSOR=1）：日志含 test-mode skip-apply / skip-restore，无真实 apply 失败；
  *     宿主存活期间单独运行 exe --restore-cursors 验证 exit 0、无启动日志/弹窗且日志出现 restored reason=hard
  *   - 碎屏退出保护：__MJ_FX__.triggerExitShatter 为函数且测试过程中 body 未进入 mj-exiting（不在冒烟中真实退出）
+ *   - 更新测试隔离（默认注入 MIJING_TEST_NO_UPDATE=1，绝不联网）：host.log 仅出现
+ *     `[update] disabled (MIJING_TEST_NO_UPDATE=1)`，本轮日志不含 github.com/api.github.com/githubusercontent.com，
+ *     页面 #update-section 不可见；静态 HTML 中更新区带 hidden（浏览器独立预览不显示更新区）
+ *   - 更新 UI 合成事件探针（不依赖宿主）：派发 mj-update-status 覆盖 available/downloading/ready/error/disabled，
+ *     校验标题/主按钮/副文案/进度条宽度/主按钮禁用态；显示时 #control-panel 高度增大且 #btn-toggle-ui 仍可命中，
+ *     隐藏后高度复原；结束后恢复 disabled 快照
  *   - 截图保存到 release/smoke-preview-native.png
  *   - 结束时仅结束本次启动的进程树，兜底执行 --restore-cursors，确认无「秘境星仪」与本次 UDF 关联的
  *     msedgewebview2 残留；host.log 无 WARN/ERROR 且包含本轮光标日志
@@ -87,6 +93,10 @@ const REQUIRED_CHECKS = [
   'cursorTestModeLogOk',
   'cursorRestoreLogOk',
   'cursorCleanupOk',
+  'updateIsolationOk',
+  'updateUiProbeOk',
+  'updatePanelLayoutOk',
+  'updateBrowserHiddenOk',
   'cleanupOk',
 ];
 
@@ -248,10 +258,15 @@ function parseArgs(argv) {
 function buildHostEnv(port, baseEnv = process.env) {
   const flag = `--remote-debugging-port=${port}`;
   const prev = baseEnv.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;
+  // 更新隔离：默认彻底禁用 UpdateManager（不联网/不调度/不读写设置）；外部显式设置（含置空串）时优先采用，
+  // 便于开发时用 MIJING_TEST_NO_UPDATE='' + MIJING_UPDATE_API 联调本地 mock。
+  const noUpdate =
+    typeof baseEnv.MIJING_TEST_NO_UPDATE === 'string' ? baseEnv.MIJING_TEST_NO_UPDATE : '1';
   return {
     ...baseEnv,
     // 测试期隔离：宿主不真实替换系统光标（taskkill /F 不会触发 ProcessExit，避免光标残留）
     MIJING_TEST_NO_SYSTEM_CURSOR: '1',
+    MIJING_TEST_NO_UPDATE: noUpdate,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: prev ? `${flag} ${prev}` : flag,
   };
 }
@@ -1116,6 +1131,220 @@ const FULLSCREEN_PAUSE_PROBE_EXPR = `(async () => {
   return JSON.stringify(out);
 })()`;
 
+// 更新隔离探测：宿主以 MIJING_TEST_NO_UPDATE=1 启动时 #update-section 应完全不可见，
+// __MJ_HOST__.update 为 disabled 快照；同时拉取静态 index.html 校验更新区初始带 hidden（浏览器独立预览需求）。
+const UPDATE_ISOLATION_PROBE_EXPR = `(async () => {
+  const out = {
+    sectionPresent: false,
+    hiddenClass: false,
+    visible: false,
+    offsetParentNull: null,
+    display: null,
+    visibility: null,
+    hostUpdateFieldPresent: false,
+    hostUpdateState: null,
+    hostUpdateIsDisabled: false,
+    hostKeys: [],
+    htmlFetched: false,
+    htmlSectionPresent: false,
+    htmlSectionHidden: false,
+    htmlSectionTag: null,
+    fetchError: null,
+    error: null,
+  };
+  try {
+    const sec = document.getElementById('update-section');
+    const cs = sec ? getComputedStyle(sec) : null;
+    out.sectionPresent = !!sec;
+    out.hiddenClass = !!(sec && sec.classList.contains('hidden'));
+    out.offsetParentNull = sec ? sec.offsetParent === null : null;
+    out.display = cs ? cs.display : null;
+    out.visibility = cs ? cs.visibility : null;
+    out.visible = !!(sec && cs
+      && cs.display !== 'none'
+      && cs.visibility !== 'hidden'
+      && !sec.classList.contains('hidden')
+      && sec.offsetParent !== null
+      && sec.getClientRects().length > 0);
+    const h = window.__MJ_HOST__ || {};
+    out.hostKeys = Object.keys(h).sort();
+    out.hostUpdateFieldPresent = Object.prototype.hasOwnProperty.call(h, 'update');
+    const u = h.update;
+    if (u && typeof u === 'object') {
+      out.hostUpdateState = typeof u.state === 'string' ? u.state : null;
+      out.hostUpdateIsDisabled = u.state === 'disabled';
+    }
+    try {
+      const resp = await fetch(location.href, { cache: 'no-store' });
+      const html = await resp.text();
+      out.htmlFetched = resp.ok === true && typeof html === 'string' && html.length > 0;
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const el = doc.getElementById('update-section');
+      out.htmlSectionPresent = !!el;
+      if (el) {
+        out.htmlSectionTag = el.tagName;
+        const inlineStyle = el.getAttribute('style') || '';
+        out.htmlSectionHidden = el.classList.contains('hidden')
+          || el.hasAttribute('hidden')
+          || /display\\s*:\\s*none/i.test(inlineStyle);
+      }
+    } catch (e) {
+      out.fetchError = String(e && e.message || e);
+    }
+  } catch (e) {
+    out.error = String(e && e.message || e);
+  }
+  return JSON.stringify(out);
+})()`;
+
+// 更新 UI 合成事件探测（不依赖宿主）：依次派发 mj-update-status 驱动页面渲染并检查 DOM/布局，
+// 结束后必定恢复 disabled 快照（隐藏更新区、面板高度复原），避免影响后续检查与页面状态。
+const UPDATE_UI_PROBE_EXPR = `(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const $ = (id) => document.getElementById(id);
+  const isVisible = (el) => {
+    if (!el) return false;
+    if (el.classList.contains('hidden')) return false;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+    return el.getClientRects().length > 0 && el.offsetParent !== null;
+  };
+  const txt = (el) => (el ? String(el.textContent || '').replace(/\\s+/g, ' ').trim() : null);
+  const base = (over) => Object.assign({
+    type: 'updateStatus',
+    state: 'idle',
+    currentVersion: '2.2.0',
+    version: '',
+    tag: '',
+    notesUrl: '',
+    asset: '',
+    progress: 0,
+    downloaded: 0,
+    total: 0,
+    error: '',
+    errorCode: '',
+    autoCheck: true,
+    autoInstall: false,
+    lastCheckUtc: '',
+  }, over || {});
+  const dispatch = (detail) => {
+    try {
+      window.dispatchEvent(new CustomEvent('mj-update-status', { detail }));
+      return null;
+    } catch (e) {
+      return String(e && e.message || e);
+    }
+  };
+  const snap = () => {
+    const sec = $('update-section');
+    const fill = $('update-progress-fill');
+    const wrap = $('update-progress-wrap');
+    const panel = $('control-panel');
+    const toggle = $('btn-toggle-ui');
+    let panelH = null;
+    let panelW = null;
+    let maxH = null;
+    let hit = null;
+    let hitInfo = null;
+    if (panel) {
+      panelH = panel.offsetHeight;
+      panelW = panel.offsetWidth;
+      const pcs = getComputedStyle(panel);
+      maxH = pcs.maxHeight && pcs.maxHeight !== 'none' ? parseFloat(pcs.maxHeight) : null;
+    }
+    if (toggle) {
+      const r = toggle.getBoundingClientRect();
+      let el = null;
+      if (r.width > 0 && r.height > 0) {
+        el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      }
+      hit = !!(el && (el === toggle || toggle.contains(el) || el.contains(toggle)));
+      hitInfo = {
+        rect: { x: r.x, y: r.y, w: r.width, h: r.height },
+        hitTag: el ? el.tagName : null,
+        hitId: el ? el.id : null,
+      };
+    }
+    return {
+      sectionPresent: !!sec,
+      sectionHasHiddenClass: !!(sec && sec.classList.contains('hidden')),
+      sectionVisible: isVisible(sec),
+      compactVisible: isVisible($('update-compact')),
+      bannerVisible: isVisible($('update-banner')),
+      titleText: txt($('update-title')),
+      subText: txt($('update-sub')),
+      versionText: txt($('update-version')),
+      compactText: txt($('update-compact-text')),
+      checkBtnVisible: isVisible($('btn-update-check')),
+      checkBtnText: txt($('btn-update-check')),
+      checkBtnDisabled: $('btn-update-check') ? !!$('btn-update-check').disabled : null,
+      primaryVisible: isVisible($('btn-update-primary')),
+      primaryText: txt($('btn-update-primary')),
+      primaryDisabled: $('btn-update-primary') ? !!$('btn-update-primary').disabled : null,
+      notesVisible: isVisible($('btn-update-notes')),
+      progressVisible: isVisible(wrap),
+      progressWidth: fill ? String(fill.style.width || '') : null,
+      panelHeight: panelH,
+      panelWidth: panelW,
+      panelMaxHeightPx: maxH,
+      toggleHit: hit,
+      toggleHitInfo: hitInfo,
+    };
+  };
+  const out = { steps: {}, wins: [], dispatchErrors: [], restored: false, error: null };
+  const onError = (ev) => out.wins.push(String(ev && (ev.message || ev.error) || ev));
+  const onRej = (ev) => out.wins.push('unhandledrejection: ' + String(ev && (ev.reason && (ev.reason.message || ev.reason) || ev)));
+  window.addEventListener('error', onError);
+  window.addEventListener('unhandledrejection', onRej);
+  const note = {
+    notesUrl: 'https://github.com/ZTxxxx42/mijing-xingyi/releases/tag/v9.9.9',
+    asset: 'MijingXingyi-9.9.9-x64.msi',
+    version: '9.9.9',
+    tag: 'v9.9.9',
+  };
+  try {
+    out.steps.disabledBefore = snap();
+    out.dispatchErrors.push(dispatch(base(Object.assign({}, note, {
+      state: 'available', progress: 0, downloaded: 0, total: 12288,
+    }))));
+    await sleep(120);
+    out.steps.available = snap();
+    out.dispatchErrors.push(dispatch(base(Object.assign({}, note, {
+      state: 'downloading', progress: 42, downloaded: 5161, total: 12288,
+    }))));
+    await sleep(120);
+    out.steps.downloading = snap();
+    out.dispatchErrors.push(dispatch(base(Object.assign({}, note, {
+      state: 'ready', progress: 100, downloaded: 12288, total: 12288,
+    }))));
+    await sleep(120);
+    out.steps.ready = snap();
+    out.dispatchErrors.push(dispatch(base(Object.assign({}, note, {
+      state: 'error', progress: 0, downloaded: 0, total: 12288,
+      error: '安装包校验失败，已取消更新', errorCode: 'sha_mismatch',
+    }))));
+    await sleep(120);
+    out.steps.error = snap();
+    out.dispatchErrors.push(dispatch(base({ state: 'disabled', autoCheck: false })));
+    await sleep(150);
+    out.steps.disabledAfter = snap();
+    out.restored = out.steps.disabledAfter.sectionVisible === false;
+  } catch (e) {
+    out.error = String(e && e.message || e);
+  } finally {
+    window.removeEventListener('error', onError);
+    window.removeEventListener('unhandledrejection', onRej);
+    try {
+      // 兜底恢复 disabled 快照，避免影响后续检查
+      if ($('update-section') && !$('update-section').classList.contains('hidden')) {
+        dispatch(base({ state: 'disabled', autoCheck: false }));
+        await sleep(150);
+      }
+    } catch (e) { /* 忽略恢复失败 */ }
+  }
+  return JSON.stringify(out);
+})()`;
+
 /**
  * 提取 url(...) 中的 SVG 数据 URI 并解码为小写文本，兼容 URL 编码（%23ffba42）、
  * 原始十六进制（#ffba42）与 base64 data URI。
@@ -1417,6 +1646,79 @@ function evaluateChecks(pageState, errors, favicon, screenshot) {
     fin.html && typeof fin.html.className === 'string' && !/mj-exiting/.test(fin.html.className)
   );
 
+  // ---- 自动更新 UI 合成事件探针 / 面板布局 / 浏览器隐藏 ----
+  const updateProbe = probes.update || null;
+  const updateIso = updateProbe && updateProbe.isolation ? updateProbe.isolation : null;
+  const updateUi = updateProbe && updateProbe.ui ? updateProbe.ui : null;
+  const uiSteps = (updateUi && updateUi.steps) || {};
+  const uiBefore = uiSteps.disabledBefore || {};
+  const uiAvailable = uiSteps.available || {};
+  const uiDownloading = uiSteps.downloading || {};
+  const uiReady = uiSteps.ready || {};
+  const uiError = uiSteps.error || {};
+  const uiDisabled = uiSteps.disabledAfter || {};
+  const progressWidth42 = String(uiDownloading.progressWidth || '').replace(/\s+/g, '') === '42%';
+
+  const updateUiProbeOk = !!(
+    updateUi && !updateUi.error &&
+    Array.isArray(updateUi.wins) && updateUi.wins.length === 0 &&
+    Array.isArray(updateUi.dispatchErrors) && updateUi.dispatchErrors.every((x) => x === null) &&
+    uiAvailable.sectionPresent === true &&
+    uiAvailable.sectionVisible === true &&
+    typeof uiAvailable.titleText === 'string' && uiAvailable.titleText.includes('v9.9.9') &&
+    typeof uiAvailable.primaryText === 'string' && uiAvailable.primaryText.includes('立即更新') &&
+    uiAvailable.primaryDisabled === false &&
+    uiAvailable.notesVisible === true &&
+    uiDownloading.sectionPresent === true &&
+    uiDownloading.sectionVisible === true &&
+    uiDownloading.progressVisible === true &&
+    progressWidth42 &&
+    uiDownloading.primaryDisabled === true &&
+    uiReady.sectionPresent === true &&
+    uiReady.sectionVisible === true &&
+    typeof uiReady.titleText === 'string' && uiReady.titleText.includes('v9.9.9') && uiReady.titleText.includes('已就绪') &&
+    typeof uiReady.primaryText === 'string' && uiReady.primaryText.includes('立即更新') &&
+    uiReady.primaryDisabled === false &&
+    uiError.sectionPresent === true &&
+    uiError.sectionVisible === true &&
+    typeof uiError.primaryText === 'string' && uiError.primaryText.replace(/\s+/g, '') === '重试' &&
+    typeof uiError.subText === 'string' && uiError.subText.includes('校验失败') &&
+    uiDisabled.sectionPresent === true &&
+    uiDisabled.sectionVisible === false &&
+    updateUi.restored === true
+  );
+
+  // 面板高度：更新区显示时应增大（若基线已达 max-height 则至少保持不缩小），隐藏后高度复原；#btn-toggle-ui 仍可命中
+  const panelClampedAtMax =
+    isNum(uiBefore.panelHeight) && isNum(uiBefore.panelMaxHeightPx) &&
+    uiBefore.panelHeight >= uiBefore.panelMaxHeightPx - 2;
+  const panelHeightGrew =
+    isNum(uiBefore.panelHeight) && isNum(uiAvailable.panelHeight) &&
+    uiAvailable.panelHeight > uiBefore.panelHeight + 4;
+  const panelHeightClampedOk =
+    panelClampedAtMax && isNum(uiAvailable.panelHeight) && uiAvailable.panelHeight >= uiBefore.panelHeight - 2;
+  const panelHeightRestored =
+    isNum(uiBefore.panelHeight) && isNum(uiDisabled.panelHeight) &&
+    Math.abs(uiDisabled.panelHeight - uiBefore.panelHeight) <= 2;
+  const updatePanelLayoutOk = !!(
+    updateUi && !updateUi.error &&
+    uiAvailable.sectionVisible === true &&
+    uiAvailable.bannerVisible === true &&
+    uiAvailable.primaryVisible === true &&
+    (panelHeightGrew || panelHeightClampedOk) &&
+    uiAvailable.toggleHit === true &&
+    uiDisabled.sectionVisible === false &&
+    panelHeightRestored
+  );
+
+  // 浏览器独立预览：静态 index.html 中 #update-section 不存在或初始带 hidden，且当前页面不可见
+  const updateBrowserHiddenOk = !!(
+    updateIso && !updateIso.error && !updateIso.fetchError &&
+    updateIso.htmlFetched === true &&
+    updateIso.visible === false &&
+    (updateIso.htmlSectionPresent === true ? updateIso.htmlSectionHidden === true : true)
+  );
+
   return {
     hrefOk: pageState.href === EXPECTED_HREF,
     titleOk: pageState.title === EXPECTED_TITLE,
@@ -1443,6 +1745,9 @@ function evaluateChecks(pageState, errors, favicon, screenshot) {
     perfToggleOk,
     fullscreenPauseOk,
     exitShatterGuardOk,
+    updateUiProbeOk,
+    updatePanelLayoutOk,
+    updateBrowserHiddenOk,
     faviconOk,
     noExceptions: errors.exceptions.length === 0,
     noConsoleErrors: errors.consoleErrors.length === 0,
@@ -1478,6 +1783,9 @@ function analyzeHostLogRun(logRun) {
   const forbiddenCursorLines = lines.filter(
     (l) => l.includes('[cursor]') && FORBIDDEN_CURSOR_LOG_PATTERNS.some((re) => re.test(l))
   );
+  // 更新隔离：默认 MIJING_TEST_NO_UPDATE=1 时只应有 disabled 一行，且不得出现真实 GitHub 域名（未联网）
+  const updateLines = lines.filter((l) => l.includes('[update]'));
+  const githubDomainLines = lines.filter((l) => /api\.github\.com|githubusercontent\.com|github\.com/i.test(l));
   return {
     lineCount: lines.length,
     totalNewLines: logRun && typeof logRun.totalNewLines === 'number' ? logRun.totalNewLines : lines.length,
@@ -1490,6 +1798,10 @@ function analyzeHostLogRun(logRun) {
     restoredHardCount: count('[cursor] restored reason=hard'),
     cursorLineCount: lines.filter((l) => l.includes('[cursor]')).length,
     fullscreenLineCount: lines.filter((l) => l.includes('[fullscreen]')).length,
+    updateDisabledCount: count('[update] disabled (MIJING_TEST_NO_UPDATE=1)'),
+    updateLineCount: updateLines.length,
+    githubDomainLines,
+    updateLines: updateLines.slice(-40),
     warnErrorLines,
     forbiddenCursorLines,
     cursorLines: lines.filter((l) => l.includes('[cursor]')).slice(-40),
@@ -1527,6 +1839,14 @@ function evaluateHostChecks({ errors, hostLogRun, cleanup, cleanupLog, featurePr
     Array.isArray(cli.extraHostPids) && cli.extraHostPids.length === 0 &&
     isNumLite(cli.durationMs) && cli.durationMs < 5000
   );
+  // 更新隔离：默认 MIJING_TEST_NO_UPDATE=1 时日志只应有 disabled 行、无真实 GitHub 域名访问，页面更新区不可见
+  const updateIso = probes.update && probes.update.isolation ? probes.update.isolation : null;
+  const updateIsolationOk = !!(
+    log.updateDisabledCount >= 1 &&
+    log.githubDomainLines.length === 0 &&
+    updateIso && !updateIso.error &&
+    updateIso.visible === false
+  );
   return {
     noLogErrors: !!(logErrors && logErrors.length === 0 && log.warnErrorLines.length === 0),
     cursorLogOk,
@@ -1534,6 +1854,7 @@ function evaluateHostChecks({ errors, hostLogRun, cleanup, cleanupLog, featurePr
     cursorRestoreLogOk,
     cursorCleanupOk,
     cursorCliOk,
+    updateIsolationOk,
   };
 }
 
@@ -1857,6 +2178,20 @@ async function main() {
     await sleep(100);
     featureProbes.fullscreenPause = await runFeatureProbe('fullscreenPause', FULLSCREEN_PAUSE_PROBE_EXPR);
     featureProbes.finalSnapshot = await runFeatureProbe('finalSnapshot', FEATURE_SNAPSHOT_EXPR);
+
+    // ---- 自动更新：隔离探测 + UI 合成事件探测（宿主默认 MIJING_TEST_NO_UPDATE=1，不联网）----
+    const updateIsolationProbe = await runFeatureProbe('updateIsolation', UPDATE_ISOLATION_PROBE_EXPR);
+    const updateUiProbe = await runFeatureProbe('updateUiProbe', UPDATE_UI_PROBE_EXPR);
+    featureProbes.update = {
+      isolation: updateIsolationProbe,
+      browserHidden: {
+        htmlFetched: updateIsolationProbe && updateIsolationProbe.htmlFetched === true,
+        htmlSectionPresent: !!(updateIsolationProbe && updateIsolationProbe.htmlSectionPresent === true),
+        htmlSectionHidden: !!(updateIsolationProbe && updateIsolationProbe.htmlSectionHidden === true),
+        fetchError: (updateIsolationProbe && updateIsolationProbe.fetchError) || null,
+      },
+      ui: updateUiProbe,
+    };
 
     // ---- --restore-cursors CLI 验证（宿主仍存活期间）：exit 0、不启动 UI/不抢单实例、日志 restored reason=hard ----
     try {

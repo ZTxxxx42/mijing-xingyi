@@ -67,6 +67,22 @@ namespace MijingXingyi
         private ToolStripMenuItem cursorMenuItem;
         private Timer trayClickTimer;
 
+        // 自动更新
+        private UpdateManager updateManager;
+        private bool updateStatusSent;
+        private ToolStripSeparator updateSepTop;
+        private ToolStripMenuItem updateActionItem;
+        private ToolStripMenuItem checkUpdateItem;
+        private ToolStripMenuItem autoCheckItem;
+        private ToolStripMenuItem autoInstallItem;
+        private ToolStripSeparator updateSepBottom;
+        private string lastTrayUpdateText;
+        private string lastTrayUpdateState;
+        private string lastTrayUpdateVersion;
+        private string lastAvailableBalloonVersion;
+        private string lastReadyBalloonVersion;
+        private bool installStarted;
+
         private WallpaperForm form;
         private bool attached;
         private string parentMode = "progman";
@@ -321,6 +337,7 @@ namespace MijingXingyi
         {
             cursorSettingSent = false;
             fullscreenSent = false;
+            updateStatusSent = false;
         }
 
         // 页面 state 到达时补发宿主状态（cursorSetting / fullscreenApp）
@@ -339,6 +356,10 @@ namespace MijingXingyi
                 {
                     fullscreenSent = true;
                 }
+            }
+            if (!updateStatusSent && updateManager != null)
+            {
+                PushUpdateStatus();
             }
         }
 
@@ -491,6 +512,9 @@ namespace MijingXingyi
             // 对齐旧 whenReady 顺序：syncLoginItemPath → createTray → createWallpaperWindow → startVerifyLoop → startWheelHook
             SyncLoginItemPath();
             CreateTray();
+            updateManager = new UpdateManager(this);
+            updateManager.Initialize();
+            SyncUpdateTray();
             CreateWallpaperWindow();
             StartVerifyLoop();
             StartFullscreenTimer();
@@ -940,6 +964,36 @@ namespace MijingXingyi
                     SetCursorEnabled((bool)enabledObj, "page");
                 }
             }
+            else if (type == "checkUpdate")
+            {
+                if (updateManager != null) updateManager.RequestCheck(true);
+            }
+            else if (type == "downloadUpdate")
+            {
+                if (updateManager != null) updateManager.RequestDownload();
+            }
+            else if (type == "installUpdate")
+            {
+                if (updateManager != null) updateManager.RequestInstall();
+            }
+            else if (type == "setUpdateSetting")
+            {
+                string key = null;
+                bool value = false;
+                object keyObj;
+                object valObj;
+                if (msg.TryGetValue("key", out keyObj)) key = keyObj as string;
+                if (msg.TryGetValue("value", out valObj) && valObj is bool) value = (bool)valObj;
+                if (updateManager != null)
+                {
+                    if (key == "autoCheck") updateManager.SetAutoCheck(value);
+                    else if (key == "autoInstall") updateManager.SetAutoInstall(value);
+                }
+            }
+            else if (type == "openUpdateNotes")
+            {
+                OpenUpdateNotes();
+            }
             else if (type == "log")
             {
                 string level = null;
@@ -1161,6 +1215,7 @@ namespace MijingXingyi
             {
                 if (locked) return;
                 locked = true;
+                if (updateManager != null) updateManager.OnSessionLocked();
                 StopInput("session-lock");
                 WallpaperForm f = form;
                 if (f != null && !f.IsDisposed)
@@ -1183,6 +1238,7 @@ namespace MijingXingyi
             {
                 if (!locked) return;
                 locked = false;
+                if (updateManager != null) updateManager.OnSessionUnlocked();
                 WallpaperForm f = form;
                 if (f == null || f.IsDisposed || f.IsShutdown || !N.IsWindow(f.Handle) || !f.IsCoreAlive())
                 {
@@ -1228,6 +1284,31 @@ namespace MijingXingyi
             cursorMenuItem.CheckOnClick = false;
             cursorMenuItem.Click += OnCursorMenuClick;
 
+            updateSepTop = new ToolStripSeparator();
+            updateActionItem = new ToolStripMenuItem("检查更新");
+            updateActionItem.Visible = false;
+            updateActionItem.Click += OnUpdateActionMenuClick;
+            checkUpdateItem = new ToolStripMenuItem("检查更新");
+            checkUpdateItem.Click += delegate
+            {
+                if (updateManager != null) updateManager.RequestCheck(true);
+            };
+            autoCheckItem = new ToolStripMenuItem("自动检查更新");
+            autoCheckItem.CheckOnClick = false;
+            autoCheckItem.Click += delegate
+            {
+                if (updateManager == null) return;
+                updateManager.SetAutoCheck(!updateManager.AutoCheck);
+            };
+            autoInstallItem = new ToolStripMenuItem("自动安装更新");
+            autoInstallItem.CheckOnClick = false;
+            autoInstallItem.Click += delegate
+            {
+                if (updateManager == null) return;
+                updateManager.SetAutoInstall(!updateManager.AutoInstall);
+            };
+            updateSepBottom = new ToolStripSeparator();
+
             ToolStripMenuItem reloadItem = new ToolStripMenuItem("重新加载");
             reloadItem.Click += delegate { ReloadCurrent(); };
 
@@ -1236,7 +1317,12 @@ namespace MijingXingyi
 
             trayMenu.Items.Add(loginMenuItem);
             trayMenu.Items.Add(cursorMenuItem);
-            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add(updateSepTop);
+            trayMenu.Items.Add(updateActionItem);
+            trayMenu.Items.Add(checkUpdateItem);
+            trayMenu.Items.Add(autoCheckItem);
+            trayMenu.Items.Add(autoInstallItem);
+            trayMenu.Items.Add(updateSepBottom);
             trayMenu.Items.Add(reloadItem);
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add(quitItem);
@@ -1246,6 +1332,7 @@ namespace MijingXingyi
                 {
                     if (loginMenuItem != null) loginMenuItem.Checked = IsLoginItemEnabled();
                     if (cursorMenuItem != null) cursorMenuItem.Checked = CursorManager.Enabled;
+                    SyncUpdateTray();
                 }
                 catch (Exception) { }
             };
@@ -1384,6 +1471,354 @@ namespace MijingXingyi
             SetCursorEnabled(!CursorManager.Enabled, "tray");
         }
 
+        // ---- 自动更新（宿主侧集成） ----
+
+        private void OnUpdateActionMenuClick(object sender, EventArgs e)
+        {
+            if (updateManager == null) return;
+            if (updateManager.StateName == "ready")
+            {
+                updateManager.RequestInstall();
+            }
+            else
+            {
+                updateManager.RequestCheck(true);
+            }
+        }
+
+        internal void PushUpdateStatus()
+        {
+            if (updateManager == null) return;
+            if (PostToPage(updateManager.StatusJson())) updateStatusSent = true;
+        }
+
+        // UpdateManager 后台线程回调：统一投递到 UI 线程
+        internal void NotifyUpdateStateChanged()
+        {
+            UiPost(delegate { OnUpdateStateChanged(); });
+        }
+
+        private void OnUpdateStateChanged()
+        {
+            if (Exiting) return;
+            PushUpdateStatus();
+            SyncUpdateTray();
+            UpdateBalloons();
+        }
+
+        private static string TruncateTrayText(string text)
+        {
+            if (text == null) return "";
+            if (text.Length <= 40) return text;
+            return text.Substring(0, 39) + "…";
+        }
+
+        private static void SetItemVisible(ToolStripItem item, bool visible)
+        {
+            if (item == null) return;
+            try { item.Visible = visible; } catch (Exception) { }
+        }
+
+        private void SetUpdateMenuVisible(bool visible)
+        {
+            SetItemVisible(updateSepTop, visible);
+            SetItemVisible(updateActionItem, visible);
+            SetItemVisible(checkUpdateItem, visible);
+            SetItemVisible(autoCheckItem, visible);
+            SetItemVisible(autoInstallItem, visible);
+            SetItemVisible(updateSepBottom, visible);
+        }
+
+        private void SyncUpdateTray()
+        {
+            if (updateActionItem == null && checkUpdateItem == null) return;
+            UpdateManager um = updateManager;
+            if (um == null || !um.Enabled)
+            {
+                SetUpdateMenuVisible(false);
+                lastTrayUpdateText = null;
+                lastTrayUpdateState = null;
+                lastTrayUpdateVersion = null;
+                return;
+            }
+            SetUpdateMenuVisible(true);
+
+            string state = um.StateName;
+            string ver = um.CurrentUpdateVersion ?? "";
+            string actionText = "";
+            bool actionVisible = true;
+            bool actionEnabled = false;
+            string actionKey;
+
+            if (state == "checking")
+            {
+                actionText = "正在检查更新…";
+                actionEnabled = false;
+            }
+            else if (state == "available" || state == "downloading" || state == "verifying")
+            {
+                int pct = um.CurrentProgress;
+                if (pct < 0) pct = 0;
+                if (pct > 100) pct = 100;
+                actionText = "发现新版本 v" + ver + "（下载中 " + pct + "%）";
+                actionEnabled = false;
+            }
+            else if (state == "ready")
+            {
+                actionText = "发现新版本 v" + ver + "，点击安装更新";
+                actionEnabled = true;
+            }
+            else if (state == "error" && !string.IsNullOrEmpty(ver))
+            {
+                actionText = "更新 v" + ver + " 失败，点击重试";
+                actionEnabled = true;
+            }
+            else if (state == "installing")
+            {
+                actionText = "正在安装更新…";
+                actionEnabled = false;
+            }
+            else
+            {
+                actionVisible = false;
+            }
+
+            // 文案去重日志：downloading 进度变化不刷日志；同一状态+文案只打印一次
+            actionKey = actionVisible ? actionText : "";
+            string logKey = state == "downloading" || state == "available" || state == "verifying"
+                ? "progress"
+                : actionKey;
+            if (updateActionItem != null)
+            {
+                try
+                {
+                    updateActionItem.Visible = actionVisible;
+                    if (actionVisible)
+                    {
+                        updateActionItem.Text = TruncateTrayText(actionText);
+                        updateActionItem.Enabled = actionEnabled;
+                    }
+                }
+                catch (Exception) { }
+            }
+            bool loggingChanged = logKey != lastTrayUpdateText
+                || state != lastTrayUpdateState
+                || ver != lastTrayUpdateVersion;
+            if (loggingChanged)
+            {
+                if (state == "downloading" || state == "available" || state == "verifying")
+                {
+                    if (lastTrayUpdateState != state || ver != lastTrayUpdateVersion)
+                    {
+                        Log.Info("[tray] update item: " + TruncateTrayText(actionText));
+                    }
+                }
+                else if (actionVisible)
+                {
+                    Log.Info("[tray] update item: " + TruncateTrayText(actionText));
+                }
+                else if (lastTrayUpdateText != null)
+                {
+                    // 动态项隐藏时不刷日志（例如 idle / up_to_date）
+                }
+                lastTrayUpdateText = logKey;
+                lastTrayUpdateState = state;
+                lastTrayUpdateVersion = ver;
+            }
+
+            bool checking = state == "checking";
+            bool installing = state == "installing";
+            if (checkUpdateItem != null)
+            {
+                try
+                {
+                    checkUpdateItem.Text = checking ? "正在检查更新…" : "检查更新";
+                    checkUpdateItem.Enabled = !checking && !installing;
+                }
+                catch (Exception) { }
+            }
+            if (autoCheckItem != null)
+            {
+                try
+                {
+                    autoCheckItem.Checked = um.AutoCheck;
+                    autoCheckItem.Enabled = !installing;
+                }
+                catch (Exception) { }
+            }
+            if (autoInstallItem != null)
+            {
+                try
+                {
+                    autoInstallItem.Checked = um.AutoInstall;
+                    autoInstallItem.Enabled = !installing;
+                }
+                catch (Exception) { }
+            }
+
+            // 同步已发送到页面的状态（托盘打开时也保证页面最新）
+            if (!updateStatusSent && form != null) PushUpdateStatus();
+        }
+
+        private void UpdateBalloons()
+        {
+            UpdateManager um = updateManager;
+            if (um == null || !um.Enabled || tray == null) return;
+            string state = um.StateName;
+            string ver = um.CurrentUpdateVersion ?? "";
+            if (string.IsNullOrEmpty(ver)) return;
+
+            if (state == "available" && !um.AutoInstall && lastAvailableBalloonVersion != ver)
+            {
+                lastAvailableBalloonVersion = ver;
+                ShowUpdateBalloon(6000,
+                    "发现新版本 v" + ver + "，正在下载；完成后可点击「立即更新」。");
+                Log.Info("[tray] balloon: update available v" + ver);
+            }
+            if (state == "ready")
+            {
+                if (um.AutoInstall && lastReadyBalloonVersion != ver)
+                {
+                    lastReadyBalloonVersion = ver;
+                    ShowUpdateBalloon(4000, "正在安装 v" + ver + " 更新，应用将自动重启。");
+                    Log.Info("[tray] balloon: update ready v" + ver);
+                }
+                else if (!um.AutoInstall && lastReadyBalloonVersion != ver && !um.IsInstallRequested)
+                {
+                    lastReadyBalloonVersion = ver;
+                    ShowUpdateBalloon(6000,
+                        "v" + ver + " 已下载并校验完成，点击托盘图标或在控制台选择「立即更新」即可安装。");
+                    Log.Info("[tray] balloon: update ready v" + ver);
+                }
+            }
+        }
+
+        private void ShowUpdateBalloon(int timeoutMs, string text)
+        {
+            NotifyIcon t = tray;
+            if (t == null) return;
+            try
+            {
+                t.ShowBalloonTip(timeoutMs, APP_TITLE + " · 更新", text, ToolTipIcon.Info);
+            }
+            catch (Exception ex)
+            {
+                Log.Info("[tray] balloon failed: " + ex.GetType().Name);
+            }
+        }
+
+        private void OpenUpdateNotes()
+        {
+            UpdateManager um = updateManager;
+            if (um == null) return;
+            if (um.IsMockMode)
+            {
+                Log.Info("[update] open notes skipped (mock mode)");
+                return;
+            }
+            string url = um.CurrentNotesUrl ?? "";
+            Uri uri;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || !UpdateManager.IsAllowedUrl(uri, false, false))
+            {
+                Log.Info("[update] open notes skipped (invalid url)");
+                return;
+            }
+            try
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                Log.Info("[update] open notes url=" + url);
+            }
+            catch (Exception ex)
+            {
+                Log.Info("[update] open notes failed: " + ex.GetType().Name);
+            }
+        }
+
+        internal void PostBeginInstallUpdate(string version, string msiPath)
+        {
+            UiPost(delegate { BeginInstallUpdate(version, msiPath); });
+        }
+
+        private void BeginInstallUpdate(string version, string msiPath)
+        {
+            if (isQuitting || exitShatterPending || installStarted) return;
+            UpdateManager um = updateManager;
+            if (um == null) return;
+            if (um.IsMockMode)
+            {
+                Log.Info("[update] install blocked (mock mode)");
+                um.OnInstallBlockedMock();
+                return;
+            }
+            if (string.IsNullOrEmpty(msiPath) || !File.Exists(msiPath))
+            {
+                Log.Warn("[update] launch installer failed: msi missing");
+                um.OnInstallLaunchFailed();
+                return;
+            }
+            installStarted = true;
+            um.MarkInstalling();
+
+            // 必须在任何 taskkill 可能发生之前恢复系统光标
+            try { CursorManager.Restore("update-install"); } catch (Exception) { }
+
+            string restartExe = exePath;
+            try
+            {
+                string installedExe = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Programs", "秘境星仪", "秘境星仪.exe");
+                if (File.Exists(installedExe)) restartExe = installedExe;
+            }
+            catch (Exception) { }
+            string logPath = Path.Combine(um.UpdatesDir, "install.log");
+            if (StartInstallerHelper(msiPath, restartExe, version, logPath))
+            {
+                QuitApp();
+            }
+            else
+            {
+                installStarted = false;
+                um.OnInstallLaunchFailed();
+            }
+        }
+
+        private bool StartInstallerHelper(string msiPath, string restartExePath, string version, string logPath)
+        {
+            try
+            {
+                string msi = Path.GetFullPath(msiPath).Replace("\"", "");
+                string restartExe = Path.GetFullPath(restartExePath).Replace("\"", "");
+                string log = Path.GetFullPath(logPath).Replace("\"", "");
+                string ver = (version ?? "").Replace("\"", "");
+                string cmd = "ping -n 5 127.0.0.1 >nul & start \"\" /wait \""
+                    + Path.Combine(Environment.SystemDirectory, "msiexec.exe").Replace("\"", "")
+                    + "\" /i \"" + msi + "\" /qn /norestart & echo [%date% %time%] version=" + ver
+                    + " msiexec_exit=!ERRORLEVEL! >>\"" + log + "\" & ping -n 2 127.0.0.1 >nul & start \"\" \""
+                    + restartExe + "\"";
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+                psi.Arguments = "/d /v:on /s /c \"" + cmd + "\"";
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.WindowStyle = ProcessWindowStyle.Hidden;
+                psi.WorkingDirectory = Path.GetDirectoryName(restartExe);
+                using (Process p = Process.Start(psi))
+                {
+                    int pid = 0;
+                    try { pid = p.Id; } catch (Exception) { }
+                    Log.Info("[update] installer launched pid=" + pid + " version=" + version
+                        + " msi=" + Path.GetFileName(msiPath));
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("[update] launch installer failed: " + ex.GetType().Name);
+                return false;
+            }
+        }
+
         private void SyncLoginItemPath()
         {
             if (!IsLoginItemEnabled()) return;
@@ -1510,6 +1945,13 @@ namespace MijingXingyi
 
             try { DestroyWallpaperWindow(); } catch (Exception) { }
 
+            UpdateManager um = updateManager;
+            updateManager = null;
+            if (um != null)
+            {
+                try { um.Dispose(); } catch (Exception) { }
+            }
+
             if (trayClickTimer != null)
             {
                 try { trayClickTimer.Stop(); } catch (Exception) { }
@@ -1531,6 +1973,12 @@ namespace MijingXingyi
                 trayMenu = null;
                 loginMenuItem = null;
                 cursorMenuItem = null;
+                updateSepTop = null;
+                updateActionItem = null;
+                checkUpdateItem = null;
+                autoCheckItem = null;
+                autoInstallItem = null;
+                updateSepBottom = null;
             }
 
             try { if (activateWait != null) activateWait.Unregister(null); } catch (Exception) { }
