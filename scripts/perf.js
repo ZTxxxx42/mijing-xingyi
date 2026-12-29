@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 性能采样（原生宿主版 2.2.0 黑曜鎏金，零外部依赖，仅 Node 内置模块 + PowerShell 只读查询）
+ * 性能采样（原生宿主版 2.3.0 黑曜鎏金，零外部依赖，仅 Node 内置模块 + PowerShell 只读查询）
  *
  * 本轮增量：宿主含黑曜鎏金原生系统光标（cursors 资源 + CursorManager）、全屏应用检测、
  * 暗角遮罩与指针 API 视觉增强；每次原生采样结束均通过 exe --restore-cursors 兜底恢复系统光标，
@@ -786,7 +786,7 @@ function formatReport(ctx) {
   L.push(`  dist 总大小:          ${appStats.bytes} 字节（${mib(appStats.bytes)} MiB）` + (distStats.files !== appStats.files ? `；dist 下共 ${distStats.files} 个文件 / ${distStats.bytes} 字节` : ''));
   L.push(`  dist\\秘境星仪 目录:   ${appStats.files} 个文件，${appStats.bytes} 字节（${mib(appStats.bytes)} MiB）`);
   L.push(`  宿主 exe:             ${exeStat.size} 字节（${mib(exeStat.size)} MiB）`);
-  L.push('  注: 基线核对——2.2.0 黑曜鎏金（含黑曜鎏金原生系统光标 cursors 资源 + CursorManager、全屏应用检测、暗角与指针 API 视觉增强）应为 30 文件 2,627,130 字节，exe 468,992 字节。');
+  L.push('  注: 基线核对——2.3.0 黑曜鎏金（含黑曜鎏金原生系统光标 cursors 资源 + CursorManager、全屏应用检测、暗角与指针 API 视觉增强 + v2.3.0 自动更新 UpdateManager）应为 30 文件 2,692,589 字节，exe 516,096 字节。');
   L.push('');
 
   // ---- 旧 Electron 对比 ----
