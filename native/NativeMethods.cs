@@ -50,6 +50,7 @@ namespace MijingXingyi
 
     internal delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     internal delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
+    internal delegate bool ConsoleCtrlDelegate(uint ctrlType);
 
     internal static class NativeMethods
     {
@@ -115,6 +116,11 @@ namespace MijingXingyi
         public const int WH_MOUSE_LL = 14;
         public const uint WM_MOUSEWHEEL = 0x020A;
         public const uint WM_QUIT = 0x0012;
+
+        // ---- 系统光标 ----
+        public const uint SPI_SETCURSORS = 0x0057;
+        public const uint OCR_NORMAL = 32512;
+        public const uint OCR_HAND = 32649;
 
         // ---- user32 ----
         [DllImport("user32.dll", EntryPoint = "GetShellWindow", ExactSpelling = true)]
@@ -225,11 +231,38 @@ namespace MijingXingyi
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool PostThreadMessageW(uint idThread, uint Msg, IntPtr wParam, IntPtr lParam);
 
+        // ---- 系统光标 ----
+        [DllImport("user32.dll", EntryPoint = "LoadCursorFromFileW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern IntPtr LoadCursorFromFileW(string lpFileName);
+
+        [DllImport("user32.dll", EntryPoint = "SetSystemCursor", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetSystemCursor(IntPtr hcur, uint id);
+
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
+
+        [DllImport("user32.dll", EntryPoint = "DestroyCursor", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool DestroyCursor(IntPtr hCursor);
+
+        // ---- 全屏应用检测 ----
+        [DllImport("user32.dll", EntryPoint = "GetForegroundWindow", ExactSpelling = true)]
+        public static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId", ExactSpelling = true)]
+        public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
         // ---- kernel32 ----
         [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW", CharSet = CharSet.Unicode, ExactSpelling = true)]
         public static extern IntPtr GetModuleHandleW(string lpModuleName);
 
         [DllImport("kernel32.dll", EntryPoint = "GetCurrentThreadId", ExactSpelling = true)]
         public static extern uint GetCurrentThreadId();
+
+        [DllImport("kernel32.dll", EntryPoint = "SetConsoleCtrlHandler", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetConsoleCtrlHandler(ConsoleCtrlDelegate handler, [MarshalAs(UnmanagedType.Bool)] bool add);
     }
 }

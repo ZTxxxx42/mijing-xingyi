@@ -2,8 +2,13 @@
 //
 // 包含三项核心能力：
 //   1. 运行时鼠标与点击特效：主题色自适应星尘光轨、旋转星盘微准星、点击波纹/符文环/星火/晶屑；
+//      金属层级对齐原生宿主 .cur（香槟金高光 → 鎏金 → 暗铜 → 黑曜石内芯），四主题自动跟随；
 //   2. 退出程序碎屏动画：从屏幕中心放射状蔓延玻璃裂纹 → 短暂蓄力定格 → 实时画面碎裂坠落与 3D 翻滚；
 //   3. 首次使用引导卡片：三步核心操作引导（拖拽/滚轮/控制台与托盘），支持随时从控制台标题栏「?」重播。
+//
+// 另提供：
+//   - window.__MJ_FX__.pointer 归一化指针（[-1,1]，原点为视口中心）与 mj-pointer 自定义事件，供 3D 场景视差读取；
+//   - 全屏应用低占用联动：html.mj-fullscreen-app 且无 html.mj-power-off 时暂停运行时特效（碎屏退出不受影响）；
 //
 // 兼容双环境：
 //   - 独立浏览器：直接监听 pointermove / pointerdown，Ctrl+Shift+E 可预览碎屏动画；
@@ -22,7 +27,16 @@
       glow: 'rgba(255, 186, 66, 0.38)',
       glowSoft: 'rgba(255, 186, 66, 0.10)',
       iconGlow: 'rgba(255, 200, 96, 0.20)',
-      border: 'rgba(255, 198, 92, 0.30)'
+      border: 'rgba(255, 198, 92, 0.30)',
+      // 金属层级派生色（对齐原生 .cur 黑曜鎏金：香槟金高光 → 鎏金 → 暗铜 → 黑曜石内芯）
+      champagne: '#f1dcae',
+      champagneRgb: [241, 220, 174],
+      bronze: '#7a5a2c',
+      bronzeRgb: [122, 90, 44],
+      obsidian: '#181426',
+      obsidianRgb: [24, 20, 38],
+      spark: '#f6e8c6',
+      sparkRgb: [246, 232, 198]
     },
     celestialSilver: {
       accent: '#38e8ff',
@@ -34,7 +48,16 @@
       glow: 'rgba(56, 232, 255, 0.34)',
       glowSoft: 'rgba(56, 232, 255, 0.09)',
       iconGlow: 'rgba(125, 236, 255, 0.20)',
-      border: 'rgba(103, 232, 249, 0.32)'
+      border: 'rgba(103, 232, 249, 0.32)',
+      // 冰银冷钢层级：霜白高光 → 冰蓝鎏光 → 深钢蓝暗铜 → 冷蓝黑曜石
+      champagne: '#e6fbff',
+      champagneRgb: [230, 251, 255],
+      bronze: '#2b5a6e',
+      bronzeRgb: [43, 90, 110],
+      obsidian: '#0c1622',
+      obsidianRgb: [12, 22, 34],
+      spark: '#d9f6ff',
+      sparkRgb: [217, 246, 255]
     },
     arcaneEmerald: {
       accent: '#22f2a6',
@@ -46,7 +69,16 @@
       glow: 'rgba(34, 242, 166, 0.34)',
       glowSoft: 'rgba(34, 242, 166, 0.09)',
       iconGlow: 'rgba(110, 245, 194, 0.20)',
-      border: 'rgba(52, 211, 153, 0.30)'
+      border: 'rgba(52, 211, 153, 0.30)',
+      // 翠玉秘银层级：浅翠高光 → 翠绿鎏光 → 深黛绿暗铜 → 墨绿黑曜石
+      champagne: '#d9ffe9',
+      champagneRgb: [217, 255, 233],
+      bronze: '#1f6b55',
+      bronzeRgb: [31, 107, 85],
+      obsidian: '#0a1a14',
+      obsidianRgb: [10, 26, 20],
+      spark: '#e6fff2',
+      sparkRgb: [230, 255, 242]
     },
     voidAmethyst: {
       accent: '#d946ef',
@@ -58,7 +90,16 @@
       glow: 'rgba(217, 70, 239, 0.36)',
       glowSoft: 'rgba(217, 70, 239, 0.10)',
       iconGlow: 'rgba(232, 130, 250, 0.20)',
-      border: 'rgba(232, 121, 249, 0.32)'
+      border: 'rgba(232, 121, 249, 0.32)',
+      // 虚空紫晶层级：浅紫高光 → 紫晶鎏光 → 深紫暗铜 → 暗紫黑曜石
+      champagne: '#fbe3ff',
+      champagneRgb: [251, 227, 255],
+      bronze: '#5e2a78',
+      bronzeRgb: [94, 42, 120],
+      obsidian: '#150b20',
+      obsidianRgb: [21, 11, 32],
+      spark: '#f7d4ff',
+      sparkRgb: [247, 212, 255]
     }
   };
 
@@ -93,32 +134,99 @@
     }
   }
 
+  // ---- 颜色工具（用于从主题调色板派生金属层级色，避免硬编码）----
+  function hexToRgb(hex) {
+    var h = String(hex || '').replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16);
+    if (!isFinite(n)) return [255, 255, 255];
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function rgbToHex(rgb) {
+    function c(v) {
+      var s = Math.max(0, Math.min(255, Math.round(v))).toString(16);
+      return s.length < 2 ? '0' + s : s;
+    }
+    return '#' + c(rgb[0]) + c(rgb[1]) + c(rgb[2]);
+  }
+
+  function mixHex(a, b, t) {
+    var ra = hexToRgb(a);
+    var rb = hexToRgb(b);
+    return rgbToHex([
+      ra[0] + (rb[0] - ra[0]) * t,
+      ra[1] + (rb[1] - ra[1]) * t,
+      ra[2] + (rb[2] - ra[2]) * t
+    ]);
+  }
+
   // ---- 主题星盘光标 SVG（32x32，热点居中 16,16）----
   // 统一供 CSS 自定义光标（独立浏览器模式）与宿主交互区叠加位图复用
+  // 造型语言对齐原生宿主 .cur（黑曜鎏金）：由外到内 = 黑曜投影 → 暗铜外环 → 鎏金细环
+  // → 香槟金刻度/高光 → 黑曜石内芯；颜色全部取自 pal（四主题自动跟随，不硬编码金色）
   function buildCursorSVG(pal, isPointer) {
     var accent = pal.accent;
     var secondary = pal.secondary;
+    var champagne = pal.champagne || mixHex(pal.secondary, '#ffffff', 0.25);
+    var bronze = pal.bronze || mixHex(pal.accentStrong || pal.accent, '#000000', 0.5);
+    var obsidian = pal.obsidian || '#181426';
+    var obsDeep = mixHex(obsidian, '#000000', 0.62); // 黑曜石最深处
+    var obsHi = mixHex(obsidian, '#ffffff', 0.07);   // 左上受光微亮
+    var id = isPointer ? 'p' : 'n';
     var svg = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>";
+    svg += '<defs>';
+    svg += "<radialGradient id='mjObs" + id + "' cx='46%' cy='34%' r='74%'>" +
+      "<stop offset='0' stop-color='" + obsHi + "'/>" +
+      "<stop offset='0.5' stop-color='" + obsidian + "'/>" +
+      "<stop offset='1' stop-color='" + obsDeep + "'/></radialGradient>";
+    svg += "<linearGradient id='mjGold" + id + "' x1='0.12' y1='0.06' x2='0.88' y2='0.96'>" +
+      "<stop offset='0' stop-color='" + champagne + "'/>" +
+      "<stop offset='0.46' stop-color='" + accent + "'/>" +
+      "<stop offset='1' stop-color='" + bronze + "'/></linearGradient>";
+    svg += '</defs>';
     if (isPointer) {
-      // 可点击态：外圈辉光 + 更大星芒，用于按钮 / 滑块等交互控件
-      svg += "<circle cx='16' cy='16' r='13' fill='none' stroke='" + accent + "' stroke-width='2' stroke-opacity='0.3'/>";
-      svg += "<circle cx='16' cy='16' r='12.4' fill='#07070c' fill-opacity='0.78'/>";
-      svg += "<circle cx='16' cy='16' r='11.3' fill='none' stroke='" + accent + "' stroke-width='1.5' stroke-opacity='0.98'/>";
-      svg += "<circle cx='16' cy='16' r='8.6' fill='none' stroke='" + secondary + "' stroke-width='0.8' stroke-opacity='0.7' stroke-dasharray='2 2'/>";
-      svg += "<path d='M21.94 10.06 L18.5 16 L21.94 21.94 L16 18.5 L10.06 21.94 L13.5 16 L10.06 10.06 L16 13.5 Z' fill='" + secondary + "' fill-opacity='0.9'/>";
-      svg += "<path d='M16 5.2 L17.98 14.02 L26.8 16 L17.98 17.98 L16 26.8 L14.02 17.98 L5.2 16 L14.02 14.02 Z' fill='" + accent + "'/>";
-      svg += "<circle cx='16' cy='16' r='2.5' fill='#0a0a10' fill-opacity='0.92'/>";
-      svg += "<circle cx='16' cy='16' r='1.5' fill='" + secondary + "'/>";
-      svg += "<circle cx='16' cy='16' r='0.6' fill='#ffffff' fill-opacity='0.95'/>";
+      // 可点击态（星盘加环）：外圈虚线星环 + 加宽鎏金环 + 四向星珠 + 更大八芒星，与普通态明显区分
+      svg += "<circle cx='16' cy='16' r='14.7' fill='none' stroke='" + champagne + "' stroke-width='0.7' stroke-opacity='0.42' stroke-dasharray='2.4 3.1'/>";
+      svg += "<circle cx='16' cy='16' r='13.3' fill='" + obsDeep + "' fill-opacity='0.62'/>";
+      svg += "<circle cx='16' cy='16' r='12.8' fill='url(#mjObs" + id + ")'/>";
+      svg += "<circle cx='16' cy='16' r='12.35' fill='none' stroke='" + bronze + "' stroke-width='1.45'/>";
+      svg += "<circle cx='16' cy='16' r='11.35' fill='none' stroke='url(#mjGold" + id + ")' stroke-width='1.15'/>";
+      svg += "<circle cx='16' cy='16' r='9.1' fill='none' stroke='" + secondary + "' stroke-width='0.7' stroke-opacity='0.72' stroke-dasharray='1.9 2.3'/>";
+      // 四向星珠（落于暗铜外环上）
+      svg += "<circle cx='16' cy='3.65' r='0.85' fill='" + secondary + "'/>" +
+        "<circle cx='28.35' cy='16' r='0.85' fill='" + secondary + "'/>" +
+        "<circle cx='16' cy='28.35' r='0.85' fill='" + secondary + "'/>" +
+        "<circle cx='3.65' cy='16' r='0.85' fill='" + secondary + "'/>";
+      // 四短斜芒（香槟金，位于主芒之下）
+      svg += "<path d='M22.25 9.75 L18.6 16 L22.25 22.25 L16 18.6 L9.75 22.25 L13.4 16 L9.75 9.75 L16 13.4 Z' fill='" + secondary + "' fill-opacity='0.86'/>";
+      // 四长主芒（香槟金 → 鎏金 → 暗铜渐变）
+      svg += "<path d='M16 6.75 L17.7 14.3 L25.25 16 L17.7 17.7 L16 25.25 L14.3 17.7 L6.75 16 L14.3 14.3 Z' fill='url(#mjGold" + id + ")'/>";
+      // 左上高光弧（细而克制）
+      svg += "<path d='M5.04 13.06 A11.35 11.35 0 0 1 13.06 5.04' fill='none' stroke='" + champagne + "' stroke-width='0.65' stroke-opacity='0.6' stroke-linecap='round'/>";
+      // 中心：黑曜石核 + 暗铜圈 + 香槟金芯
+      svg += "<circle cx='16' cy='16' r='2.75' fill='" + obsDeep + "' stroke='" + bronze + "' stroke-width='0.6'/>";
+      svg += "<circle cx='16' cy='16' r='1.65' fill='" + secondary + "'/>";
+      svg += "<circle cx='16' cy='16' r='0.75' fill='" + champagne + "'/>";
     } else {
-      // 普通态：深色半透明底盘 + 主题描边圆环 + 双色八芒罗盘星，明暗壁纸上均清晰
-      svg += "<circle cx='16' cy='16' r='12.2' fill='#07070c' fill-opacity='0.72'/>";
-      svg += "<circle cx='16' cy='16' r='11.2' fill='none' stroke='" + accent + "' stroke-width='1.15' stroke-opacity='0.95'/>";
-      svg += "<circle cx='16' cy='16' r='8.4' fill='none' stroke='" + secondary + "' stroke-width='0.65' stroke-opacity='0.5' stroke-dasharray='1.6 2.4'/>";
-      svg += "<path d='M21.37 10.63 L18.3 16 L21.37 21.37 L16 18.3 L10.63 21.37 L13.7 16 L10.63 10.63 L16 13.7 Z' fill='" + secondary + "' fill-opacity='0.8'/>";
-      svg += "<path d='M16 5.9 L17.84 14.16 L26.1 16 L17.84 17.84 L16 26.1 L14.16 17.84 L5.9 16 L14.16 14.16 Z' fill='" + accent + "' fill-opacity='0.94'/>";
-      svg += "<circle cx='16' cy='16' r='2.2' fill='#0a0a10' fill-opacity='0.9'/>";
-      svg += "<circle cx='16' cy='16' r='1.25' fill='" + secondary + "'/>";
+      // 普通态（星盘准星）：黑曜星盘 + 暗铜/鎏金双细环 + 香槟刻度 + 双色八芒
+      svg += "<circle cx='16' cy='16' r='13.2' fill='" + obsDeep + "' fill-opacity='0.5'/>";
+      svg += "<circle cx='16' cy='16' r='12.3' fill='url(#mjObs" + id + ")'/>";
+      svg += "<circle cx='16' cy='16' r='11.75' fill='none' stroke='" + bronze + "' stroke-width='1.3'/>";
+      svg += "<circle cx='16' cy='16' r='10.8' fill='none' stroke='url(#mjGold" + id + ")' stroke-width='0.95'/>";
+      svg += "<circle cx='16' cy='16' r='8.4' fill='none' stroke='" + secondary + "' stroke-width='0.6' stroke-opacity='0.6' stroke-dasharray='1.35 2.15'/>";
+      // 四向刻度（南北东西）
+      svg += "<path d='M16 3.9 V5.4 M16 26.6 V28.1 M3.9 16 H5.4 M26.6 16 H28.1' fill='none' stroke='" + secondary + "' stroke-width='0.75' stroke-opacity='0.66' stroke-linecap='round'/>";
+      // 四短斜芒（香槟金，位于主芒之下）
+      svg += "<path d='M21.16 10.84 L18.3 16 L21.16 21.16 L16 18.3 L10.84 21.16 L13.7 16 L10.84 10.84 L16 13.7 Z' fill='" + secondary + "' fill-opacity='0.72'/>";
+      // 四长主芒（香槟金 → 鎏金 → 暗铜渐变）
+      svg += "<path d='M16 6.95 L17.42 14.58 L25.05 16 L17.42 17.42 L16 25.05 L14.58 17.42 L6.95 16 L14.58 14.58 Z' fill='url(#mjGold" + id + ")'/>";
+      // 左上高光弧（细而克制）
+      svg += "<path d='M5.62 13.22 A10.75 10.75 0 0 1 13.22 5.62' fill='none' stroke='" + champagne + "' stroke-width='0.6' stroke-opacity='0.55' stroke-linecap='round'/>";
+      // 中心：黑曜石核 + 暗铜圈 + 香槟金芯
+      svg += "<circle cx='16' cy='16' r='2.35' fill='" + obsDeep + "' stroke='" + bronze + "' stroke-width='0.55'/>";
+      svg += "<circle cx='16' cy='16' r='1.35' fill='" + secondary + "'/>";
+      svg += "<circle cx='16' cy='16' r='0.55' fill='" + champagne + "'/>";
     }
     svg += '</svg>';
     return svg;
@@ -138,7 +246,7 @@
   var hostCursorImg = null;
   var hostCursorReady = false;
   var hostCursorToken = 0;
-  var HOST_CURSOR_DRAW_SIZE = 30;
+  var HOST_CURSOR_DRAW_SIZE = 28; // 略收敛叠加星盘尺寸，与系统箭头并存不显笨重
 
   function loadHostCursorImage(svgSource) {
     hostCursorToken++;
@@ -163,6 +271,22 @@
 
   function rgba(rgbArr, alpha) {
     return 'rgba(' + rgbArr[0] + ',' + rgbArr[1] + ',' + rgbArr[2] + ',' + alpha.toFixed(3) + ')';
+  }
+
+  // 向 window 派发自定义事件（兼容旧环境：异常时静默忽略，不影响主流程）
+  function emitWindowEvent(name, detail) {
+    try {
+      window.dispatchEvent(new CustomEvent(name, { detail: detail }));
+    } catch (err) {
+      // 忽略
+    }
+  }
+
+  // 数值平滑插值（smoothstep），用于碎屏淡出等缓动
+  function smoothstep(a, b, x) {
+    if (b <= a) return x >= b ? 1 : 0;
+    var t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
   }
 
   // ---- 画布管理 ----
@@ -219,7 +343,7 @@
   };
 
   var trail = []; // [{x, y, age, maxAge}]
-  var motes = []; // [{x, y, vx, vy, r, age, maxAge, sec}]
+  var motes = []; // [{x, y, vx, vy, r, age, maxAge, tone}] tone: 0 香槟金 / 1 鎏金主色 / 2 高光次色
   var clicks = []; // [{x, y, age, maxAge, sparks[], shards[], rot}]
 
   var MAX_TRAIL = 22;
@@ -236,7 +360,12 @@
   var lastClickY = -999;
 
   // ---- 碎屏退出动画状态 ----
-  var shatter = null; // { active, phase, time, cx, cy, snap, rays, rings, shards, onDone, doneCalled }
+  var shatter = null; // { active, time, snap, geo, onDone, doneCalled, isHostExit }
+  var hostExitNotified = false; // 本轮宿主退出是否已回发 exitShatterDone（只发一次）
+  var exitWatchdogTimer = null; // 宿主退出兜底定时器（rAF 异常/挂起时仍能收尾）
+  // 全屏低占用暂停状态：pauseActive 表示当前处于暂停；pauseCleared 记录残留是否已清过一次
+  var pauseActive = false;
+  var pauseCleared = false;
 
   function wakeLoop() {
     if (rafId !== null) return;
@@ -252,7 +381,44 @@
     return false;
   }
 
+  // ---- 归一化指针（供 3D 场景视差 / 宿主叠加层使用）----
+  // x / y 以视口中心为原点，范围 [-1, 1]；inside 表示指针是否位于桌面层内
+  var pointerState = { x: 0, y: 0, inside: false };
+  var pointerLastX = 0;
+  var pointerLastY = 0;
+  var pointerLastInside = false;
+  var POINTER_EMIT_EPS = 0.012; // 归一化坐标变化超过阈值才派发 mj-pointer，避免高频刷屏
+
+  function updatePointer(x, y, inside) {
+    var nowInside = !!inside;
+    var nx = 0;
+    var ny = 0;
+    if (nowInside && typeof x === 'number' && typeof y === 'number' && isFinite(x) && isFinite(y)) {
+      var w = window.innerWidth || 1;
+      var h = window.innerHeight || 1;
+      nx = Math.max(-1, Math.min(1, (x / w) * 2 - 1));
+      ny = Math.max(-1, Math.min(1, (y / h) * 2 - 1));
+    }
+    pointerState.x = nx;
+    pointerState.y = ny;
+    pointerState.inside = nowInside;
+    if (nowInside !== pointerLastInside ||
+        Math.abs(nx - pointerLastX) >= POINTER_EMIT_EPS ||
+        Math.abs(ny - pointerLastY) >= POINTER_EMIT_EPS) {
+      pointerLastX = nx;
+      pointerLastY = ny;
+      pointerLastInside = nowInside;
+      emitWindowEvent('mj-pointer', { x: nx, y: ny, inside: nowInside });
+    }
+  }
+
   function onCursorInput(x, y, inside, interactive) {
+    // 指针归一化状态在宿主/独立模式都要更新（碎屏退出期间也保持最新，供 3D 场景视差读取）
+    if (typeof x === 'number' && typeof y === 'number' && isFinite(x) && isFinite(y)) {
+      updatePointer(x, y, !!inside);
+    } else if (inside === false) {
+      updatePointer(0, 0, false);
+    }
     if (shatter && shatter.active) return;
     if (isExiting()) return;
     if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return;
@@ -324,7 +490,7 @@
         r: 0.9 + Math.random() * 1.4,
         age: 0,
         maxAge: 0.45 + Math.random() * 0.35,
-        sec: Math.random() > 0.45
+        tone: Math.floor(Math.random() * 3)
       });
     }
 
@@ -382,6 +548,7 @@
     cursor.inside = false;
     cursor.interactive = false;
     cursor.targetAlpha = 0;
+    updatePointer(0, 0, false);
     wakeLoop();
   }
 
@@ -509,15 +676,23 @@
         var life = 1 - p1.age / p1.maxAge;
         if (life <= 0) continue;
         var ratio = t / trail.length;
-        ctx.strokeStyle = rgba(palette.rgb, life * ratio * 0.42);
-        ctx.lineWidth = Math.max(0.8, life * ratio * 3.4);
+        // 三层金属光轨：暗铜外晕 → 鎏金主线 → 香槟金细芯，更细更克制
+        ctx.strokeStyle = rgba(palette.bronzeRgb, life * ratio * 0.4);
+        ctx.lineWidth = Math.max(0.75, life * ratio * 3.0);
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p1.x, p1.y);
         ctx.stroke();
 
-        ctx.strokeStyle = rgba(palette.secRgb, life * ratio * 0.24);
-        ctx.lineWidth = Math.max(0.5, life * ratio * 1.4);
+        ctx.strokeStyle = rgba(palette.rgb, life * ratio * 0.34);
+        ctx.lineWidth = Math.max(0.55, life * ratio * 1.55);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = rgba(palette.champagneRgb, life * ratio * 0.16);
+        ctx.lineWidth = Math.max(0.4, life * ratio * 0.7);
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p1.x, p1.y);
@@ -545,8 +720,8 @@
       for (var m2 = 0; m2 < motes.length; m2++) {
         var mp = motes[m2];
         var ml = 1 - mp.age / mp.maxAge;
-        var col = mp.sec ? palette.secRgb : palette.rgb;
-        ctx.fillStyle = rgba(col, ml * 0.72);
+        var col = mp.tone === 0 ? palette.champagneRgb : (mp.tone === 1 ? palette.rgb : palette.secRgb);
+        ctx.fillStyle = rgba(col, ml * 0.58);
         ctx.beginPath();
         ctx.arc(mp.x, mp.y, mp.r * (0.4 + ml * 0.6), 0, Math.PI * 2);
         ctx.fill();
@@ -559,34 +734,40 @@
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
-      // 柔和跟随光晕
-      var auraR = 34;
+      // 柔和跟随光晕：香槟金内芯 → 鎏金过渡 → 暗铜消散，降低刺眼峰值
+      var auraR = 32;
       var grad = ctx.createRadialGradient(cursor.rx, cursor.ry, 0, cursor.rx, cursor.ry, auraR);
-      grad.addColorStop(0, rgba(palette.secRgb, 0.22 * cursor.alpha));
-      grad.addColorStop(0.42, rgba(palette.rgb, 0.1 * cursor.alpha));
-      grad.addColorStop(1, rgba(palette.rgb, 0));
+      grad.addColorStop(0, rgba(palette.champagneRgb, 0.15 * cursor.alpha));
+      grad.addColorStop(0.4, rgba(palette.rgb, 0.075 * cursor.alpha));
+      grad.addColorStop(1, rgba(palette.bronzeRgb, 0));
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(cursor.rx, cursor.ry, auraR, 0, Math.PI * 2);
       ctx.fill();
 
-      // 精致旋转虚线星环
+      // 暗铜静止外圈 + 旋转香槟虚线星环，线条更细
       ctx.translate(cursor.rx, cursor.ry);
+      ctx.strokeStyle = rgba(palette.bronzeRgb, 0.5 * cursor.alpha);
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, cursor.ringRadius + 1.6, 0, Math.PI * 2);
+      ctx.stroke();
+
       ctx.rotate(cursor.angle);
-      ctx.strokeStyle = rgba(palette.secRgb, 0.42 * cursor.alpha);
-      ctx.lineWidth = 1.0;
+      ctx.strokeStyle = rgba(palette.secRgb, 0.34 * cursor.alpha);
+      ctx.lineWidth = 0.85;
       ctx.setLineDash([4.5, 5.5]);
       ctx.beginPath();
       ctx.arc(0, 0, cursor.ringRadius, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // 3 个星轨小刻度点
-      ctx.fillStyle = rgba(palette.accent === '#ffba42' ? palette.secRgb : palette.rgb, 0.72 * cursor.alpha);
+      // 3 个香槟金星轨小刻度点
+      ctx.fillStyle = rgba(palette.champagneRgb, 0.62 * cursor.alpha);
       for (var k = 0; k < 3; k++) {
         var ka = (k * Math.PI * 2) / 3;
         ctx.beginPath();
-        ctx.arc(Math.cos(ka) * cursor.ringRadius, Math.sin(ka) * cursor.ringRadius, 1.15, 0, Math.PI * 2);
+        ctx.arc(Math.cos(ka) * cursor.ringRadius, Math.sin(ka) * cursor.ringRadius, 1.05, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -599,7 +780,7 @@
       var hcSize = HOST_CURSOR_DRAW_SIZE;
       ctx.save();
       ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = cursor.alpha;
+      ctx.globalAlpha = cursor.alpha * 0.94; // 略微收敛叠加亮度，与系统箭头并存更自然
       ctx.translate(cursor.rx, cursor.ry);
       ctx.drawImage(hostCursorImg, -hcSize / 2, -hcSize / 2, hcSize, hcSize);
       ctx.restore();
@@ -620,25 +801,31 @@
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
-      // 核心瞬闪
+      // 核心瞬闪：香槟金 → 香槟高光 → 鎏金 → 暗铜消散（替代刺眼纯白峰值）
       if (p < 0.28) {
         var flashLife = 1 - p / 0.28;
-        var flashR = 8 + (1 - flashLife) * 28;
+        var flashR = 7 + (1 - flashLife) * 26;
         var fGrad = ctx.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, flashR);
-        fGrad.addColorStop(0, rgba([255, 255, 255], 0.68 * flashLife));
-        fGrad.addColorStop(0.45, rgba(palette.secRgb, 0.42 * flashLife));
-        fGrad.addColorStop(1, rgba(palette.rgb, 0));
+        fGrad.addColorStop(0, rgba(palette.champagneRgb, 0.52 * flashLife));
+        fGrad.addColorStop(0.4, rgba(palette.secRgb, 0.3 * flashLife));
+        fGrad.addColorStop(0.74, rgba(palette.rgb, 0.14 * flashLife));
+        fGrad.addColorStop(1, rgba(palette.bronzeRgb, 0));
         ctx.fillStyle = fGrad;
         ctx.beginPath();
         ctx.arc(fx.x, fx.y, flashR, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 主扩散光波
+      // 主扩散光波：暗铜外晕 + 鎏金细主线
       var mainR = 10 + easeOut * 66;
-      var mainAlpha = (1 - p) * 0.78;
+      var mainAlpha = (1 - p) * 0.62;
+      ctx.strokeStyle = rgba(palette.bronzeRgb, (1 - p) * 0.5);
+      ctx.lineWidth = Math.max(1.4, (1 - p) * 4.2);
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, mainR, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.strokeStyle = rgba(palette.rgb, mainAlpha);
-      ctx.lineWidth = Math.max(0.8, (1 - p) * 2.6);
+      ctx.lineWidth = Math.max(0.7, (1 - p) * 2.1);
       ctx.beginPath();
       ctx.arc(fx.x, fx.y, mainR, 0, Math.PI * 2);
       ctx.stroke();
@@ -651,8 +838,8 @@
         ctx.save();
         ctx.translate(fx.x, fx.y);
         ctx.rotate(fx.rot + p2 * 1.4);
-        ctx.strokeStyle = rgba(palette.secRgb, (1 - p2) * 0.56);
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = rgba(palette.secRgb, (1 - p2) * 0.46);
+        ctx.lineWidth = 1.05;
         ctx.setLineDash([7, 7]);
         ctx.beginPath();
         ctx.arc(0, 0, runeR, 0, Math.PI * 2);
@@ -677,8 +864,8 @@
         var nx = sp.vx / spd;
         var ny = sp.vy / spd;
         var tail = sp.len * sl;
-        ctx.strokeStyle = rgba(sp.sec ? palette.secRgb : palette.rgb, sl * 0.9);
-        ctx.lineWidth = Math.max(0.7, 1.9 * sl);
+        ctx.strokeStyle = rgba(sp.sec ? palette.champagneRgb : palette.rgb, sl * 0.82);
+        ctx.lineWidth = Math.max(0.6, 1.6 * sl);
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(sp.x, sp.y);
@@ -702,7 +889,8 @@
         ctx.translate(q.x, q.y);
         ctx.rotate(q.rot);
         var sz = q.size * (0.45 + ql * 0.55);
-        ctx.fillStyle = rgba(palette.secRgb, ql * 0.72);
+        // 晶屑：香槟金面 + 暗铜细边
+        ctx.fillStyle = rgba(palette.champagneRgb, ql * 0.6);
         ctx.beginPath();
         ctx.moveTo(0, -sz);
         ctx.lineTo(sz * 0.58, 0);
@@ -710,6 +898,9 @@
         ctx.lineTo(-sz * 0.58, 0);
         ctx.closePath();
         ctx.fill();
+        ctx.strokeStyle = rgba(palette.bronzeRgb, ql * 0.6);
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
         ctx.restore();
       }
 
@@ -863,7 +1054,9 @@
 
   function notifyHostExitDone(isHostExit) {
     // 仅宿主发起的碎屏退出才通知宿主收尾；独立浏览器预览不发送，避免页面脚本可驱动宿主退出
-    if (!isHostExit) return;
+    // hostExitNotified 保证同一次退出只发送一次 exitShatterDone
+    if (!isHostExit || hostExitNotified) return;
+    hostExitNotified = true;
     try {
       var w = window.chrome && window.chrome.webview;
       if (w && typeof w.postMessage === 'function') {
@@ -879,30 +1072,26 @@
     ctx.beginPath();
     ctx.arc(cx, cy, Math.max(1, maxRadius), 0, Math.PI * 2);
     ctx.clip();
-
-    // 外层主题辉光
-    ctx.strokeStyle = rgba(palette.rgb, glowAlpha * 0.72);
-    ctx.lineWidth = lineWidth * 3.4;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    for (var i = 0; i < lines.length; i++) {
-      var ln = lines[i];
-      ctx.beginPath();
-      ctx.moveTo(ln[0].x, ln[0].y);
-      for (var p = 1; p < ln.length; p++) ctx.lineTo(ln[p].x, ln[p].y);
-      ctx.stroke();
+
+    function strokeLines(style, width) {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      for (var i = 0; i < lines.length; i++) {
+        var ln = lines[i];
+        ctx.beginPath();
+        ctx.moveTo(ln[0].x, ln[0].y);
+        for (var p = 1; p < ln.length; p++) ctx.lineTo(ln[p].x, ln[p].y);
+        ctx.stroke();
+      }
     }
 
-    // 中层亮白裂纹
-    ctx.strokeStyle = 'rgba(255, 250, 236, ' + Math.min(1, glowAlpha).toFixed(3) + ')';
-    ctx.lineWidth = lineWidth;
-    for (var j = 0; j < lines.length; j++) {
-      var ln2 = lines[j];
-      ctx.beginPath();
-      ctx.moveTo(ln2[0].x, ln2[0].y);
-      for (var p2 = 1; p2 < ln2.length; p2++) ctx.lineTo(ln2[p2].x, ln2[p2].y);
-      ctx.stroke();
-    }
+    // 三层金属裂纹：暗铜外晕 → 鎏金辉光 → 香槟金核心细裂纹（替代刺眼纯白）
+    strokeLines(rgba(palette.bronzeRgb, glowAlpha * 0.46), lineWidth * 5.0);
+    strokeLines(rgba(palette.rgb, glowAlpha * 0.62), lineWidth * 3.0);
+    strokeLines(rgba(palette.secRgb, Math.min(1, glowAlpha) * 0.55), lineWidth * 1.65);
+    strokeLines(rgba(palette.champagneRgb, Math.min(1, glowAlpha)), lineWidth);
 
     ctx.restore();
   }
@@ -934,13 +1123,14 @@
       ctx.translate(sx, sy);
       ctx.drawImage(shatter.snap, 0, 0, vw, vh);
 
-      // 中心初始冲击闪光
-      var flashAlpha = t < 0.16 ? (1 - t / 0.16) * 0.55 : holdP * 0.18;
+      // 中心初始冲击闪光：香槟金 → 鎏金 → 暗铜，峰值更克制
+      var flashAlpha = t < 0.16 ? (1 - t / 0.16) * 0.46 : holdP * 0.15;
       if (flashAlpha > 0.01) {
         var fg = ctx.createRadialGradient(geo.cx, geo.cy, 0, geo.cx, geo.cy, geo.maxR * 0.55);
-        fg.addColorStop(0, 'rgba(255, 255, 255, ' + Math.min(0.85, flashAlpha * 1.4).toFixed(3) + ')');
-        fg.addColorStop(0.3, rgba(palette.rgb, flashAlpha));
-        fg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        fg.addColorStop(0, rgba(palette.champagneRgb, Math.min(0.72, flashAlpha * 1.35)));
+        fg.addColorStop(0.3, rgba(palette.rgb, flashAlpha * 0.82));
+        fg.addColorStop(0.72, rgba(palette.bronzeRgb, flashAlpha * 0.36));
+        fg.addColorStop(1, rgba(palette.bronzeRgb, 0));
         ctx.fillStyle = fg;
         ctx.fillRect(0, 0, vw, vh);
       }
@@ -953,10 +1143,10 @@
         drawCrackPath(geo.arcLines, radius * 0.92, geo.cx, geo.cy, glowAlpha * 0.78, 1.2 + holdP * 0.6);
       }
 
-      // 定格阶段边缘高亮暗角，突出破碎张力
+      // 定格阶段边缘暗角高亮，突出破碎张力（香槟金细边）
       if (holdP > 0) {
-        ctx.strokeStyle = rgba(palette.secRgb, holdP * 0.22);
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = rgba(palette.champagneRgb, holdP * 0.17);
+        ctx.lineWidth = 3.5;
         ctx.strokeRect(2, 2, vw - 4, vh - 4);
       }
       ctx.restore();
@@ -986,8 +1176,8 @@
         ctx.closePath();
         ctx.clip();
         ctx.drawImage(shatter.snap, 0, 0, vw, vh);
-        ctx.strokeStyle = rgba(palette.secRgb, 0.82);
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = rgba(palette.champagneRgb, 0.72);
+        ctx.lineWidth = 1.3;
         ctx.stroke();
         ctx.restore();
         continue;
@@ -999,8 +1189,9 @@
       sh.rot += sh.rotVel * dt;
       sh.tilt += sh.tiltVel * dt;
 
-      var fadeStart = 0.58;
-      sh.opacity = localT > fadeStart ? Math.max(0, 1 - (localT - fadeStart) / 0.52) : 1;
+      // 平滑淡出（smoothstep），碎片在坠落末段更自然地融入桌面
+      var fadeStart = 0.5;
+      sh.opacity = localT > fadeStart ? 1 - smoothstep(fadeStart, fadeStart + 0.5, localT) : 1;
       if (sh.opacity <= 0.01) continue;
       if (sh.cy + sh.y > vh + 260) continue;
 
@@ -1024,45 +1215,88 @@
       ctx.clip();
       ctx.drawImage(shatter.snap, 0, 0, vw, vh);
 
-      // 翻滚时的镜面高光闪过
+      // 翻滚时的镜面高光闪过（香槟金，峰值更克制、过渡更柔）
       var glint = Math.max(0, Math.sin(sh.tilt * 2 + sh.glintPhase));
-      if (glint > 0.25) {
-        ctx.fillStyle = rgba([255, 252, 240], (glint - 0.25) * 0.28);
+      if (glint > 0.3) {
+        var gA = (glint - 0.3) / 0.7;
+        ctx.fillStyle = rgba(palette.champagneRgb, gA * gA * 0.22);
         ctx.fillRect(sh.cx - 260, sh.cy - 260, 520, 520);
       }
       ctx.restore();
 
-      // 玻璃断口亮边
-      ctx.strokeStyle = rgba(palette.secRgb, 0.72);
-      ctx.lineWidth = 1.4;
+      // 玻璃断口：暗铜外沿 + 香槟金细亮边
+      ctx.strokeStyle = rgba(palette.bronzeRgb, 0.5);
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.strokeStyle = rgba(palette.champagneRgb, 0.62);
+      ctx.lineWidth = 0.9;
       ctx.stroke();
 
       ctx.restore();
     }
 
     if (t >= T_TOTAL || !anyVisible) {
-      shatter.active = false;
-      ctx.clearRect(0, 0, vw, vh);
-      if (!shatter.doneCalled) {
-        shatter.doneCalled = true;
-        if (typeof shatter.onDone === 'function') {
-          try { shatter.onDone(); } catch (err) { /* 忽略 */ }
-        }
-        notifyHostExitDone(shatter.isHostExit);
-      }
-      // 独立浏览器预览模式：1 秒后自动恢复画面，避免用户卡在黑屏
-      if (!shatter.isHostExit) {
-        setTimeout(function () {
-          document.body.classList.remove('mj-exiting');
-          shatter = null;
-        }, 650);
-      }
+      finishShatter();
     }
+  }
+
+  // 碎屏动画收尾：置非活跃、清画布、一次性回调 onDone / exitShatterDone；
+  // 独立浏览器预览 650ms 后移除 mj-exiting 并释放状态（仅清理自己这一轮，避免误伤新动画）
+  function finishShatter() {
+    if (!shatter) return;
+    var s = shatter;
+    if (s.doneCalled) {
+      s.active = false;
+      return;
+    }
+    s.doneCalled = true;
+    s.active = false;
+    if (exitWatchdogTimer !== null) {
+      clearTimeout(exitWatchdogTimer);
+      exitWatchdogTimer = null;
+    }
+    try {
+      if (ctx && vw > 0 && vh > 0) ctx.clearRect(0, 0, vw, vh);
+    } catch (err) { /* 忽略 */ }
+    try {
+      if (typeof s.onDone === 'function') s.onDone();
+    } catch (err) { /* 忽略 */ }
+    // 异常路径下也确保通知宿主（notifyHostExitDone 内部有一次性保护）
+    try {
+      notifyHostExitDone(s.isHostExit);
+    } catch (err) { /* 忽略 */ }
+    if (!s.isHostExit) {
+      setTimeout(function () {
+        if (shatter !== s) return;
+        try {
+          if (document.body && document.body.classList) document.body.classList.remove('mj-exiting');
+        } catch (err) { /* 忽略 */ }
+        shatter = null;
+        cursor.inside = false;
+        cursor.interactive = false;
+        cursor.pressed = false;
+        cursor.targetAlpha = 0;
+        cursor.alpha = 0;
+        wakeLoop();
+      }, 650);
+    }
+  }
+
+  // 宿主退出兜底：若 rAF 被挂起或绘制异常，超时后仍强制收尾并通知宿主（宿主兜底 3000ms）
+  function armExitWatchdog() {
+    if (exitWatchdogTimer !== null) return;
+    exitWatchdogTimer = setTimeout(function () {
+      exitWatchdogTimer = null;
+      if (shatter && shatter.isHostExit && !shatter.doneCalled) finishShatter();
+    }, 2400);
   }
 
   function triggerExitShatter(options) {
     var opts = options || {};
     var isHostExit = !!opts.isHostExit;
+    // 碎屏退出最高优先级：先解除全屏暂停状态（动画期间不受暂停影响）
+    pauseActive = false;
+    pauseCleared = false;
     // 碎屏退出时无论哪种环境都立即恢复系统指针并清理交互区叠加状态
     disableCustomCursor();
     cursor.interactive = false;
@@ -1071,8 +1305,12 @@
       // 预览进行中收到宿主退出：升级为宿主退出，动画结束立即回发 exitShatterDone，避免宿主等兜底超时
       if (isHostExit && !shatter.isHostExit) {
         shatter.isHostExit = true;
-        document.body.classList.add('mj-exiting');
+        try {
+          if (document.body && document.body.classList) document.body.classList.add('mj-exiting');
+        } catch (err) { /* 忽略 */ }
+        armExitWatchdog();
       }
+      wakeLoop();
       return;
     }
     if (!ensureCanvas()) {
@@ -1083,12 +1321,9 @@
     var geo = buildShatterGeometry(vw, vh);
 
     // 清理运行时残留轨迹与光环
-    trail = [];
-    motes = [];
-    clicks = [];
-    cursor.alpha = 0;
-    cursor.targetAlpha = 0;
+    clearRuntimeFx();
 
+    hostExitNotified = false; // 新一轮退出允许再次通知宿主
     shatter = {
       active: true,
       time: 0,
@@ -1099,8 +1334,50 @@
       isHostExit: isHostExit
     };
 
-    document.body.classList.add('mj-exiting');
+    try {
+      if (document.body && document.body.classList) document.body.classList.add('mj-exiting');
+    } catch (err) { /* 忽略 */ }
+    if (isHostExit) armExitWatchdog();
     wakeLoop();
+  }
+
+  // 清理运行时残留轨迹、光晕与点击特效（进入全屏暂停或开始碎屏时调用）
+  function clearRuntimeFx() {
+    trail.length = 0;
+    motes.length = 0;
+    clicks.length = 0;
+    cursor.alpha = 0;
+    cursor.targetAlpha = 0;
+    cursor.inside = false;
+    cursor.interactive = false;
+    cursor.pressed = false;
+  }
+
+  // ---- 全屏 / 低占用联动（只读取 html 类，不写入）----
+  // 全屏应用 + 低占用开启（无 mj-power-off）+ 非碎屏退出：暂停运行时特效更新与绘制
+  function isPowerSavingPause() {
+    var root = document.documentElement;
+    if (!root || !root.classList) return false;
+    if (isExiting()) return false; // 碎屏退出优先级最高，不受暂停影响
+    return root.classList.contains('mj-fullscreen-app') && !root.classList.contains('mj-power-off');
+  }
+
+  // 监听 html 类变化（宿主 preload 切换 mj-fullscreen-app、index.html 切换 mj-power-off）：
+  // 仅用于从暂停态退出时唤醒循环；不修改类本身
+  function watchPauseClasses() {
+    try {
+      var root = document.documentElement;
+      if (!root || typeof MutationObserver !== 'function') return;
+      var mo = new MutationObserver(function () {
+        if (pauseActive && !isPowerSavingPause()) {
+          pauseActive = false;
+          wakeLoop();
+        }
+      });
+      mo.observe(root, { attributes: true, attributeFilter: ['class'] });
+    } catch (err) {
+      // 忽略
+    }
   }
 
   // ---- 主循环（空闲时自动休眠以节省 CPU）----
@@ -1109,12 +1386,46 @@
     if (!ensureCanvas()) return;
 
     if (shatter && shatter.active) {
-      // 碎屏退出动画保持全帧率流畅播放
+      // 碎屏退出动画优先级最高：保持全帧率流畅播放，不受全屏节能暂停影响
+      pauseActive = false;
+      pauseCleared = false;
       var dtS = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
       lastDrawTs = ts;
-      updateAndDrawShatter(dtS);
+      try {
+        updateAndDrawShatter(dtS);
+      } catch (err) {
+        // 异常兜底：立即收尾并通知宿主，避免宿主苦等 3000ms 兜底
+        finishShatter();
+      }
+    } else if (isPowerSavingPause()) {
+      // 全屏应用 + 低占用：跳过运行时特效的更新与绘制；清掉一次残留像素后休眠，
+      // 由 mj-fullscreen-state 事件 / html 类变化 / 新输入经 wakeLoop() 唤醒
+      pauseActive = true;
+      if (!pauseCleared) {
+        pauseCleared = true;
+        try {
+          ctx.clearRect(0, 0, vw, vh);
+        } catch (err) { /* 忽略 */ }
+        clearRuntimeFx();
+      }
+      lastTs = ts;
+      lastDrawTs = 0;
+      return;
     } else {
+      pauseActive = false;
+      if (pauseCleared) {
+        // 从暂停恢复：重置平滑位置与透明度，丢弃暂停期间累积的轨迹，避免长线与跳变
+        pauseCleared = false;
+        trail.length = 0;
+        motes.length = 0;
+        clicks.length = 0;
+        cursor.alpha = 0;
+        cursor.rx = cursor.x;
+        cursor.ry = cursor.y;
+        lastTs = ts;
+        lastDrawTs = 0;
+      }
       // 运行时轨迹/点击特效限帧约 30fps，降低移动期 CPU 填充开销
       if (hasActiveFx() && lastDrawTs && ts - lastDrawTs < RUNTIME_FRAME_MS) {
         rafId = requestAnimationFrame(tick);
@@ -1282,6 +1593,13 @@
     // 写入默认主题的 CSS 变量与星盘光标（含宿主交互区星盘位图预加载），不依赖外部先调用 setTheme
     applyThemePalette(currentThemeKey);
     window.addEventListener('resize', resizeCanvas);
+    // 宿主全屏状态变化（preload 派发）：立即唤醒；若已退出暂停态，下一帧即恢复绘制
+    window.addEventListener('mj-fullscreen-state', function () {
+      pauseActive = false;
+      wakeLoop();
+    });
+    // 监听 html 类变化（mj-fullscreen-app / mj-power-off），只读不写，用于暂停恢复时及时唤醒
+    watchPauseClasses();
 
     // 绑定主题切换联动
     document.querySelectorAll('.theme-btn').forEach(function (btn) {
@@ -1338,6 +1656,7 @@
     // 独立浏览器模式同时移除自定义光标类，恢复系统指针
     window.addEventListener('blur', function () {
       cursor.pressed = false;
+      updatePointer(0, 0, false);
       if (!window.__XG_ENV__) {
         releaseCustomCursor();
       }
@@ -1373,7 +1692,9 @@
     setTheme: applyThemePalette,
     triggerExitShatter: triggerExitShatter,
     showOnboarding: showOnboard,
-    hideOnboarding: hideOnboard
+    hideOnboarding: hideOnboard,
+    // 归一化指针 { x, y, inside }（[-1,1]，原点为视口中心），供 3D 场景视差读取
+    pointer: pointerState
   };
 
   if (document.readyState === 'loading') {

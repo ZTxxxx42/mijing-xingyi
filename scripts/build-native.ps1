@@ -21,6 +21,8 @@ $loaderDll = Join-Path $pkgDir 'runtimes\win-x64\native\WebView2Loader.dll'
 $nativeDir = Join-Path $repoRoot 'native'
 $preloadJs = Join-Path $nativeDir 'web\preload.js'
 $manifest = Join-Path $nativeDir 'app.manifest'
+$cursorArrow = Join-Path $nativeDir 'cursors\arrow.cur'
+$cursorHand = Join-Path $nativeDir 'cursors\hand.cur'
 $icon = Join-Path $repoRoot 'assets\icon.ico'
 $favicon = Join-Path $repoRoot 'assets\favicon.ico'
 $appSrc = Join-Path $repoRoot 'app'
@@ -35,6 +37,8 @@ Write-Host '==> 秘境星仪 原生宿主构建 =='
 if (-not (Test-Path -LiteralPath $csc)) { throw "未找到 csc.exe：$csc" }
 if (-not (Test-Path -LiteralPath $preloadJs)) { throw "缺少预加载脚本：$preloadJs" }
 if (-not (Test-Path -LiteralPath $manifest)) { throw "缺少清单文件：$manifest" }
+if (-not (Test-Path -LiteralPath $cursorArrow)) { throw "缺少光标资源：$cursorArrow（需先生成 native\cursors\arrow.cur）" }
+if (-not (Test-Path -LiteralPath $cursorHand)) { throw "缺少光标资源：$cursorHand（需先生成 native\cursors\hand.cur）" }
 if (-not (Test-Path -LiteralPath $icon)) { throw "缺少图标：$icon" }
 if (-not (Test-Path -LiteralPath $appSrc)) { throw "缺少前端目录：$appSrc" }
 $running = @(Get-Process -Name '秘境星仪' -ErrorAction SilentlyContinue)
@@ -104,6 +108,8 @@ $cscArgs = @(
     "/win32manifest:$manifest",
     "/resource:$icon,mijing.icon.ico",
     "/resource:$preloadJs,xg.preload.js",
+    "/resource:$cursorArrow,mijing.cursor.arrow.cur",
+    "/resource:$cursorHand,mijing.cursor.hand.cur",
     '/r:System.dll',
     '/r:System.Core.dll',
     '/r:System.Drawing.dll',

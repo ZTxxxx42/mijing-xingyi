@@ -8,6 +8,7 @@
 //   - 托盘（开机自启 / 重新加载 / 退出）、单实例激活气泡
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
@@ -43,6 +44,8 @@ namespace MijingXingyi
         private const int INIT_RETRY_FIRST_MS = 1000;
         private const int INIT_RETRY_MAX_MS = 5000;
         private const int TRAY_CLICK_DELAY_MS = 500;
+        private const int FULLSCREEN_INTERVAL_MS = 800;
+        private const int FULLSCREEN_TOLERANCE_PX = 2;
 
         private readonly string exePath;
         private readonly string appDir;
@@ -61,6 +64,7 @@ namespace MijingXingyi
         private NotifyIcon tray;
         private ContextMenuStrip trayMenu;
         private ToolStripMenuItem loginMenuItem;
+        private ToolStripMenuItem cursorMenuItem;
         private Timer trayClickTimer;
 
         private WallpaperForm form;
@@ -86,10 +90,21 @@ namespace MijingXingyi
         private Timer initRetryTimer;
         private Timer startupTimer;
         private Timer inputTimer;
+        private Timer fullscreenTimer;
+
+        // 全屏应用检测 / 页面状态补发标记
+        private readonly int currentPid;
+        private bool fullscreenActive;
+        private bool fullscreenSent;
+        private bool cursorSettingSent;
+        private IntPtr fullscreenHwnd;
+        private string fullscreenClass = "";
 
         public HostContext(EventWaitHandle sharedActivateEvent)
         {
             json.MaxJsonLength = int.MaxValue;
+            try { currentPid = Process.GetCurrentProcess().Id; }
+            catch (Exception) { currentPid = 0; }
 
             exePath = ResolveExePath();
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -301,6 +316,145 @@ namespace MijingXingyi
             PostToPage("{\"type\":\"shown\"}");
         }
 
+        // 页面刷新 / 重建后重置已发送标记，下一次 state 时补发宿主状态
+        private void ResetPageStateFlags()
+        {
+            cursorSettingSent = false;
+            fullscreenSent = false;
+        }
+
+        // 页面 state 到达时补发宿主状态（cursorSetting / fullscreenApp）
+        private void SendHostStateToPage()
+        {
+            if (!cursorSettingSent)
+            {
+                if (PostToPage("{\"type\":\"cursorSetting\",\"enabled\":" + (CursorManager.Enabled ? "true" : "false") + "}"))
+                {
+                    cursorSettingSent = true;
+                }
+            }
+            if (!fullscreenSent)
+            {
+                if (PostToPage("{\"type\":\"fullscreenApp\",\"active\":" + (fullscreenActive ? "true" : "false") + "}"))
+                {
+                    fullscreenSent = true;
+                }
+            }
+        }
+
+        // 统一光标开关入口（托盘 / 页面共用）
+        private void SetCursorEnabled(bool enabled, string source)
+        {
+            bool actual = CursorManager.SetEnabled(enabled, source);
+            if (cursorMenuItem != null)
+            {
+                try { cursorMenuItem.Checked = actual; } catch (Exception) { }
+            }
+            if (PostToPage("{\"type\":\"cursorSetting\",\"enabled\":" + (actual ? "true" : "false") + "}"))
+            {
+                cursorSettingSent = true;
+            }
+        }
+
+        // ---- 全屏应用检测 ----
+
+        private void StartFullscreenTimer()
+        {
+            if (Exiting) return;
+            if (fullscreenTimer == null)
+            {
+                fullscreenTimer = new Timer();
+                fullscreenTimer.Interval = FULLSCREEN_INTERVAL_MS;
+                fullscreenTimer.Tick += OnFullscreenTick;
+            }
+            if (!fullscreenTimer.Enabled) fullscreenTimer.Start();
+        }
+
+        private void OnFullscreenTick(object sender, EventArgs e)
+        {
+            if (Exiting) return;
+            bool active = DetectForegroundFullscreen();
+            if (active == fullscreenActive) return;
+            fullscreenActive = active;
+            if (active)
+            {
+                string hwndText = "";
+                try { hwndText = "0x" + fullscreenHwnd.ToInt64().ToString("X"); }
+                catch (Exception) { hwndText = "0x0"; }
+                Log.Info("[fullscreen] active=1 hwnd=" + hwndText + " class=" + fullscreenClass);
+            }
+            else
+            {
+                Log.Info("[fullscreen] active=0");
+            }
+            SendFullscreenState();
+        }
+
+        private void SendFullscreenState()
+        {
+            if (PostToPage("{\"type\":\"fullscreenApp\",\"active\":" + (fullscreenActive ? "true" : "false") + "}"))
+            {
+                fullscreenSent = true;
+            }
+        }
+
+        private bool DetectForegroundFullscreen()
+        {
+            if (!attached || locked || Exiting) return false;
+            try
+            {
+                IntPtr hwnd = N.GetForegroundWindow();
+                if (hwnd == IntPtr.Zero) return false;
+                uint pid;
+                N.GetWindowThreadProcessId(hwnd, out pid);
+                if (currentPid != 0 && pid == (uint)currentPid) return false;
+                if (!N.IsWindowVisible(hwnd)) return false;
+                string cls = ReadWindowClass(hwnd);
+                if (IsShellSurfaceClass(cls)) return false;
+                RECT wr;
+                if (!N.GetWindowRect(hwnd, out wr)) return false;
+                Rectangle mb = Screen.FromHandle(hwnd).Bounds;
+                if (wr.Left <= mb.Left + FULLSCREEN_TOLERANCE_PX
+                    && wr.Top <= mb.Top + FULLSCREEN_TOLERANCE_PX
+                    && wr.Right >= mb.Right - FULLSCREEN_TOLERANCE_PX
+                    && wr.Bottom >= mb.Bottom - FULLSCREEN_TOLERANCE_PX)
+                {
+                    fullscreenHwnd = hwnd;
+                    fullscreenClass = cls;
+                    return true;
+                }
+                return false;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private static bool IsShellSurfaceClass(string cls)
+        {
+            if (string.IsNullOrEmpty(cls)) return false;
+            return string.Equals(cls, "Progman", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "WorkerW", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string ReadWindowClass(IntPtr hwnd)
+        {
+            try
+            {
+                StringBuilder sb = new StringBuilder(256);
+                int len = N.GetClassNameW(hwnd, sb, sb.Capacity);
+                return len > 0 ? sb.ToString() : "";
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+        }
+
         // 同类日志节流：首次必打，之后 intervalMs 内同 key 抑制
         private bool ShouldLog(string key, int intervalMs)
         {
@@ -339,6 +493,7 @@ namespace MijingXingyi
             CreateTray();
             CreateWallpaperWindow();
             StartVerifyLoop();
+            StartFullscreenTimer();
             wheelHook.Start();
         }
 
@@ -361,6 +516,7 @@ namespace MijingXingyi
             attachRetries = 0;
             cdpProbed = false;
             cdpFallbackEnabled = false;
+            ResetPageStateFlags();
             Log.Info("[wallpaper] creating wallpaper window");
             StartInitAsync(f);
         }
@@ -491,6 +647,9 @@ namespace MijingXingyi
                     rebuildFailCount = 0;
                     StartInput();
                     SendShown();
+                    StartFullscreenTimer();
+                    // 附着成功后重置补发标记：下一轮 state 重新下发 cursorSetting / fullscreenApp
+                    ResetPageStateFlags();
                     Log.Info("[wallpaper] attach " + info.ToJson(true, v.Reasons));
                 }
                 else
@@ -583,6 +742,7 @@ namespace MijingXingyi
             attached = false;
             StopInput("destroy");
             input.ResetPanelState();
+            ResetPageStateFlags();
             if (f != null)
             {
                 try
@@ -709,12 +869,15 @@ namespace MijingXingyi
         {
             // 对应旧 did-start-loading
             input.ResetPanelState();
+            // 页面刷新 / 重建：下一轮 state 重新补发宿主状态
+            ResetPageStateFlags();
         }
 
         private void OnNavigationSucceeded()
         {
             // 成功导航：重置重建退避计数
             rebuildFailCount = 0;
+            ResetPageStateFlags();
             // 对应旧 did-finish-load：若已挂载则再次触发页面控制台显示计时
             if (attached && !Exiting && IsCurrent(form)) SendShown();
         }
@@ -768,6 +931,14 @@ namespace MijingXingyi
             if (type == "state")
             {
                 OnPageState(msg);
+            }
+            else if (type == "setCursor")
+            {
+                object enabledObj;
+                if (msg.TryGetValue("enabled", out enabledObj) && enabledObj is bool)
+                {
+                    SetCursorEnabled((bool)enabledObj, "page");
+                }
             }
             else if (type == "log")
             {
@@ -839,6 +1010,7 @@ namespace MijingXingyi
             }
 
             input.UpdatePanelState(visible, collapsed, rects, hasHot, hot, vw, vh);
+            SendHostStateToPage();
         }
 
         private static bool TryNum(Dictionary<string, object> d, string key, out double value)
@@ -995,6 +1167,16 @@ namespace MijingXingyi
                 {
                     try { f.SetWebViewVisible(false); } catch (Exception) { }
                 }
+                // 锁屏 / 断开时视为非全屏并通知页面
+                if (fullscreenActive)
+                {
+                    fullscreenActive = false;
+                    Log.Info("[fullscreen] active=0");
+                }
+                if (PostToPage("{\"type\":\"fullscreenApp\",\"active\":false}"))
+                {
+                    fullscreenSent = true;
+                }
                 Log.Info("[session] paused (" + reason + ")");
             }
             else if (IsUnlockReason(reason))
@@ -1026,6 +1208,7 @@ namespace MijingXingyi
                 {
                     ScheduleAttach(50);
                 }
+                ResetPageStateFlags();
                 Log.Info("[session] resumed (" + reason + ")");
             }
         }
@@ -1041,6 +1224,10 @@ namespace MijingXingyi
             loginMenuItem.CheckOnClick = true;
             loginMenuItem.Click += OnLoginMenuClick;
 
+            cursorMenuItem = new ToolStripMenuItem("黑曜鎏金系统光标");
+            cursorMenuItem.CheckOnClick = false;
+            cursorMenuItem.Click += OnCursorMenuClick;
+
             ToolStripMenuItem reloadItem = new ToolStripMenuItem("重新加载");
             reloadItem.Click += delegate { ReloadCurrent(); };
 
@@ -1048,6 +1235,7 @@ namespace MijingXingyi
             quitItem.Click += delegate { QuitApp(); };
 
             trayMenu.Items.Add(loginMenuItem);
+            trayMenu.Items.Add(cursorMenuItem);
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add(reloadItem);
             trayMenu.Items.Add(new ToolStripSeparator());
@@ -1057,6 +1245,7 @@ namespace MijingXingyi
                 try
                 {
                     if (loginMenuItem != null) loginMenuItem.Checked = IsLoginItemEnabled();
+                    if (cursorMenuItem != null) cursorMenuItem.Checked = CursorManager.Enabled;
                 }
                 catch (Exception) { }
             };
@@ -1117,6 +1306,7 @@ namespace MijingXingyi
                 return;
             }
             input.ResetPanelState();
+            ResetPageStateFlags();
             f.ReloadPage();
         }
 
@@ -1189,6 +1379,11 @@ namespace MijingXingyi
             SetLoginItem(want);
         }
 
+        private void OnCursorMenuClick(object sender, EventArgs e)
+        {
+            SetCursorEnabled(!CursorManager.Enabled, "tray");
+        }
+
         private void SyncLoginItemPath()
         {
             if (!IsLoginItemEnabled()) return;
@@ -1251,6 +1446,9 @@ namespace MijingXingyi
                 StopAndDisposeTimer(ref attachTimer);
                 StopAndDisposeTimer(ref initRetryTimer);
                 StopAndDisposeTimer(ref startupTimer);
+                StopAndDisposeTimer(ref fullscreenTimer);
+                // 投递 exitShatter 之前恢复系统光标
+                CursorManager.Restore("quit-shatter");
                 if (tray != null)
                 {
                     try { tray.Visible = false; } catch (Exception) { }
@@ -1281,6 +1479,7 @@ namespace MijingXingyi
         {
             if (isQuitting) return;
             isQuitting = true;
+            CursorManager.Restore("finish-quit");
             StopAndDisposeTimer(ref exitFallbackTimer);
             Cleanup();
             try { ExitThread(); } catch (Exception) { }
@@ -1291,6 +1490,9 @@ namespace MijingXingyi
             if (cleanedUp) return;
             cleanedUp = true;
 
+            // 退出清理最早期恢复系统光标（幂等）
+            try { CursorManager.Restore("cleanup"); } catch (Exception) { }
+
             StopAndDisposeTimer(ref verifyTimer);
             StopAndDisposeTimer(ref rebuildTimer);
             StopAndDisposeTimer(ref attachTimer);
@@ -1298,6 +1500,7 @@ namespace MijingXingyi
             StopAndDisposeTimer(ref inputTimer);
             StopAndDisposeTimer(ref startupTimer);
             StopAndDisposeTimer(ref exitFallbackTimer);
+            StopAndDisposeTimer(ref fullscreenTimer);
 
             try { SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged; } catch (Exception) { }
             try { SystemEvents.SessionSwitch -= OnSessionSwitch; } catch (Exception) { }
@@ -1327,6 +1530,7 @@ namespace MijingXingyi
                 try { trayMenu.Dispose(); } catch (Exception) { }
                 trayMenu = null;
                 loginMenuItem = null;
+                cursorMenuItem = null;
             }
 
             try { if (activateWait != null) activateWait.Unregister(null); } catch (Exception) { }

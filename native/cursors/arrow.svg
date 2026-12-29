@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>秘境星仪 · 标准箭头指针（箭尖为热区）</title>
+  <desc>设计几何参考图：与 gen-cursors.js 的 SDF 光栅化共享同一几何/配色；64px 档热区约 (0.0, 0.0)。</desc>
+  <defs>
+    <linearGradient id="mj-gold" x1="0" y1="0" x2="0.45" y2="1"><stop offset="0%" stop-color="#f6e8c6"/><stop offset="16%" stop-color="#f1dcae"/><stop offset="34%" stop-color="#e9d2a2"/><stop offset="56%" stop-color="#d2a750"/><stop offset="78%" stop-color="#c99a45"/><stop offset="92%" stop-color="#7a5a2c"/><stop offset="100%" stop-color="#6b4d24"/></linearGradient>
+    <linearGradient id="mj-obsidian" x1="0" y1="0" x2="0.8" y2="1"><stop offset="0%" stop-color="#181426"/><stop offset="48%" stop-color="#0c0a13"/><stop offset="100%" stop-color="#06050a"/></linearGradient>
+    <linearGradient id="mj-sheen" x1="0" y1="0" x2="0.85" y2="0.95"><stop offset="0%" stop-color="#f6e8c6" stop-opacity="0.6"/><stop offset="40%" stop-color="#f1dcae" stop-opacity="0.14"/><stop offset="100%" stop-color="#f1dcae" stop-opacity="0"/></linearGradient>
+    <clipPath id="mj-shape"><path d="M0.07 0.07L0.07 42.12L10.30 33.43L19.21 54.94L26.73 51.90L17.98 30.14L31.38 30.08L31.73 29.83Z"/></clipPath>
+  </defs>
+  <!-- 1. 外缘深色描边（SDF 外扩等值线） -->
+  <path d="M-0.24 -2.12L-1.53 -1.48L-2.13 0.07L-2.13 42.23L-1.92 43.16L-0.55 44.30L1.00 44.12L9.37 36.87L17.74 56.59L18.67 57.11L19.91 57.05L27.92 53.70L28.80 52.77L28.92 51.22L21.14 32.31L32.62 32.12L33.89 31.07L34.13 30.14L33.95 29.21L1.54 -1.48L0.69 -2.02Z" fill="#0d0b14" fill-rule="evenodd"/>
+  <!-- 2. 黑曜石内芯 + 鎏金细描边（描边仅保留内半边） -->
+  <path d="M0.07 0.07L0.07 42.12L10.30 33.43L19.21 54.94L26.73 51.90L17.98 30.14L31.38 30.08L31.73 29.83Z" fill="url(#mj-obsidian)" fill-rule="evenodd"/>
+  <g clip-path="url(#mj-shape)">
+    <path d="M0.07 0.07L0.07 42.12L10.30 33.43L19.21 54.94L26.73 51.90L17.98 30.14L31.38 30.08L31.73 29.83Z" fill="none" stroke="url(#mj-gold)" stroke-width="4.86" stroke-linejoin="round"/>
+    <!-- 3. 受光面内侧香槟金高光 -->
+    <path d="M0.07 0.07L0.07 42.12L10.30 33.43L19.21 54.94L26.73 51.90L17.98 30.14L31.38 30.08L31.73 29.83Z" fill="none" stroke="url(#mj-sheen)" stroke-width="8.19" stroke-linejoin="round"/>
+  </g>
+</svg>

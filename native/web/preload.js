@@ -5,7 +5,9 @@
 //   2. 控制台显示状态机：启动后完整可见 → 约 4 秒自动淡化消失（opacity 0.7s 过渡，不 display:none）→
 //      光标进入右下热区缓慢浮现 → 离开 1.8s 后淡化消失；按住/拖动滑块期间保持显示；
 //   3. 把控制台可见性、命中矩形（面板/圆形按钮）与右下热区矩形通过 postMessage 上报给宿主，
-//      由宿主的输入转发器（InputForwarder）决定是否把鼠标事件转发到页面。
+//      由宿主的输入转发器（InputForwarder）决定是否把鼠标事件转发到页面；
+//   4. 宿主状态桥：接收 cursorSetting / fullscreenApp 并同步到控制台按钮、html.mj-fullscreen-app、
+//      window.__MJ_HOST__ 与自定义事件；宿主模式下拦截 #btn-cursor 点击并上报 setCursor。
 'use strict';
 
 (function () {
@@ -147,6 +149,107 @@
       }, 50);
     }
     return false;
+  }
+
+  // ---- 宿主交互状态（与页面共享：window.__MJ_HOST__ / 自定义事件）----
+  // 宿主默认开启自定义光标（CursorManager 无持久化设置时默认启用），收到 cursorSetting 后以宿主为准
+  var hostCursorEnabled = true;
+  var hostFullscreenApp = false;
+  var cursorClickBound = false;
+
+  // 事件派发到 window（页面通过监听 mj-cursor-setting / mj-fullscreen-state 响应）
+  function emit(name, detail) {
+    try {
+      window.dispatchEvent(new CustomEvent(name, { detail: detail }));
+    } catch (err) {
+      // 忽略
+    }
+  }
+
+  // 把宿主交互状态同步到 window.__MJ_HOST__（复用已有对象，避免覆盖页面写入的其他字段）
+  function publishHostState() {
+    try {
+      var s = window.__MJ_HOST__;
+      if (!s || typeof s !== 'object') {
+        s = {};
+        window.__MJ_HOST__ = s;
+      }
+      s.cursorEnabled = !!hostCursorEnabled;
+      s.fullscreenApp = !!hostFullscreenApp;
+    } catch (err) {
+      // 忽略
+    }
+  }
+  publishHostState();
+
+  function isHostMode() {
+    try {
+      var w = window.chrome && window.chrome.webview;
+      return !!(w && typeof w.postMessage === 'function');
+    } catch (err) {
+      return false;
+    }
+  }
+
+  // 同步控制台「自定义光标」按钮状态（元素可能尚未渲染，存在时才同步）
+  function syncCursorButton() {
+    try {
+      var b = document.getElementById('btn-cursor');
+      if (!b) return;
+      if (b.classList) b.classList.toggle('active', !!hostCursorEnabled);
+      b.setAttribute('aria-pressed', hostCursorEnabled ? 'true' : 'false');
+    } catch (err) {
+      // 忽略
+    }
+  }
+
+  // 统一更新自定义光标开关：变量 / __MJ_HOST__ / 按钮 / 事件
+  // alwaysEmit=true 时即使值未变化也派发（宿主回发 cursorSetting 校正时使用）
+  function setHostCursorEnabled(enabled, alwaysEmit) {
+    enabled = !!enabled;
+    var changed = enabled !== hostCursorEnabled;
+    hostCursorEnabled = enabled;
+    publishHostState();
+    syncCursorButton();
+    if (alwaysEmit || changed) emit('mj-cursor-setting', { enabled: enabled });
+  }
+
+  // 宿主全屏应用状态：切换 html.mj-fullscreen-app 供 fx.js 暂停高耗特效
+  function applyFullscreenApp(active) {
+    active = !!active;
+    hostFullscreenApp = active;
+    publishHostState();
+    try {
+      var root = document.documentElement;
+      if (root && root.classList) root.classList.toggle('mj-fullscreen-app', active);
+    } catch (err) {
+      // 忽略
+    }
+    emit('mj-fullscreen-state', { active: active });
+  }
+
+  // 控制台「自定义光标」开关：仅宿主模式下由页面直接拦截并上报宿主
+  // 用文档级捕获委托，无需等待按钮渲染；setup 时绑定一次
+  function bindCursorClick() {
+    if (cursorClickBound) return;
+    cursorClickBound = true;
+    document.addEventListener(
+      'click',
+      function (e) {
+        if (!isHostMode()) return;
+        var t = e.target;
+        var cursorBtn = t && typeof t.closest === 'function' ? t.closest('#btn-cursor') : null;
+        if (!cursorBtn) return;
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        var next = !hostCursorEnabled;
+        // 乐观更新按钮与变量，宿主随后回发 cursorSetting 校正
+        setHostCursorEnabled(next, false);
+        log('cursor toggle -> ' + (next ? 'on' : 'off'));
+        post({ type: 'setCursor', enabled: next });
+      },
+      true
+    );
   }
 
   // ---- DOM 引用与状态 ----
@@ -463,6 +566,9 @@
 
   function setup() {
     injectStyle();
+    // 点击委托不依赖面板节点，必须在早退前绑定（按钮可能稍后才渲染）
+    bindCursorClick();
+    syncCursorButton();
 
     panel = document.getElementById('control-panel');
     btn = document.getElementById('btn-toggle-ui');
@@ -582,6 +688,12 @@
       } else {
         post({ type: 'exitShatterDone' });
       }
+    } else if (m.type === 'cursorSetting') {
+      // 宿主下发/校正自定义光标开关：更新按钮、__MJ_HOST__ 并通知页面
+      setHostCursorEnabled(!!m.enabled, true);
+    } else if (m.type === 'fullscreenApp') {
+      // 宿主检测到全屏应用状态变化：切换 html.mj-fullscreen-app 并通知页面
+      applyFullscreenApp(!!m.active);
     }
   }
 

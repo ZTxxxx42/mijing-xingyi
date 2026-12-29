@@ -9,8 +9,19 @@
  *   - 运行时特效层就绪：__MJ_FX__ API 存在、#mj-fx-canvas 不拦截输入、页面 canvas 共 2 个
  *   - 主题驱动星盘自定义光标：--mj-cursor / --mj-cursor-pointer 为 SVG 且随 setTheme 换色并恢复
  *   - 原生宿主模式不全局隐藏系统鼠标（无 mj-custom-cursor 类，body/html 计算 cursor 不为 none）
+ *   - 黑曜鎏金视觉与交互：#desktop-toggles 内 #btn-cursor / #btn-perf 初始 active 与 aria-pressed 正确；
+ *     #mj-vignette 暗角存在且不拦截输入（radial-gradient at 55% 48% + body.mj-exiting 淡出规则）；
+ *     window.__MJ_CONFIG__ 覆写参数（centerXRatio 0.54–0.56 / centerYOffsetRatio -0.06–0.08 /
+ *     outerScale 0.92–0.95）与默认暗角中心在范围内；__MJ_FX__.pointer 为 {x,y,inside} 且 onCursor 更新正确
+ *   - 宿主状态桥：__MJ_HOST__ 含 cursorEnabled/fullscreenApp 布尔字段、html.mj-fullscreen-app 与之一致；
+ *     点击 #btn-cursor 翻转 cursorEnabled / .active / aria-pressed 并恢复，宿主回发 cursorSetting；
+ *     点击 #btn-perf 切换 html.mj-power-off 并恢复；模拟全屏应用时低占用暂停渲染、退出后恢复
+ *   - 测试隔离（MIJING_TEST_NO_SYSTEM_CURSOR=1）：日志含 test-mode skip-apply / skip-restore，无真实 apply 失败；
+ *     宿主存活期间单独运行 exe --restore-cursors 验证 exit 0、无启动日志/弹窗且日志出现 restored reason=hard
+ *   - 碎屏退出保护：__MJ_FX__.triggerExitShatter 为函数且测试过程中 body 未进入 mj-exiting（不在冒烟中真实退出）
  *   - 截图保存到 release/smoke-preview-native.png
- *   - 结束时仅结束本次启动的进程树，并确认无「秘境星仪」与本次 UDF 关联的 msedgewebview2 残留
+ *   - 结束时仅结束本次启动的进程树，兜底执行 --restore-cursors，确认无「秘境星仪」与本次 UDF 关联的
+ *     msedgewebview2 残留；host.log 无 WARN/ERROR 且包含本轮光标日志
  *
  * 仅使用 Node 内置模块（spawn + env 注入 CDP 端口），无外部依赖。
  *
@@ -53,6 +64,18 @@ const REQUIRED_CHECKS = [
   'fxCanvasCountOk',
   'fxCursorThemeOk',
   'fxCursorHostNoHideOk',
+  'fxApiNamesOk',
+  'togglesPresentOk',
+  'togglesInitialStateOk',
+  'vignetteOk',
+  'layoutConfigOk',
+  'fxPointerOk',
+  'hostBridgeOk',
+  'cursorToggleHostOk',
+  'perfToggleOk',
+  'fullscreenPauseOk',
+  'exitShatterGuardOk',
+  'cursorCliOk',
   'faviconOk',
   'noExceptions',
   'noConsoleErrors',
@@ -60,6 +83,10 @@ const REQUIRED_CHECKS = [
   'noFailedRequests',
   'noBadResponses',
   'screenshotOk',
+  'cursorLogOk',
+  'cursorTestModeLogOk',
+  'cursorRestoreLogOk',
+  'cursorCleanupOk',
   'cleanupOk',
 ];
 
@@ -132,6 +159,76 @@ function readHostLogTail(maxLines = 20) {
   }
 }
 
+/**
+ * 记录 host.log 当前字节位置，后续用 readHostLogSince 只读取本轮新增日志。
+ * 文件不存在或读取失败时返回 exists=false / size=0。
+ */
+function captureLogMarker() {
+  const at = new Date().toISOString();
+  try {
+    if (!fs.existsSync(HOST_LOG)) return { exists: false, size: 0, at };
+    return { exists: true, size: fs.statSync(HOST_LOG).size, at };
+  } catch (e) {
+    return { exists: false, size: 0, at, error: String((e && e.message) || e) };
+  }
+}
+
+/**
+ * 读取 host.log 在 marker 之后新增的内容。
+ * 日志为 UTF-8 无 BOM 追加写；若文件体积变小（>512KB 截断重写）或 marker 前不存在则读取全文并标记 truncated。
+ * 按字节偏移读取，跳过可能被截断的首行；最多返回末尾 maxLines 行。
+ */
+function readHostLogSince(marker, opts = {}) {
+  const maxLines = opts.maxLines || 2000;
+  try {
+    if (!fs.existsSync(HOST_LOG)) {
+      return { path: HOST_LOG, exists: false, truncated: false, size: 0, lineCount: 0, lines: [] };
+    }
+    const buf = fs.readFileSync(HOST_LOG);
+    const size = buf.length;
+    const startSize = marker && typeof marker.size === 'number' ? marker.size : 0;
+    const markerMissing = !marker || marker.exists === false;
+    let offset = startSize;
+    let truncated = false;
+    if (markerMissing) {
+      offset = 0;
+    } else if (startSize > size) {
+      // 文件被截断重写（Log.Init 或运行期 >512KB）：读取当前全文
+      offset = 0;
+      truncated = true;
+    }
+    let slice = buf.subarray(Math.min(offset, size));
+    // 偏移落在行中间时丢弃不完整首行（正常情况下 host.log 总以换行结尾，不会触发）
+    if (offset > 0 && offset < size && buf[offset - 1] !== 0x0a) {
+      const nl = slice.indexOf(0x0a);
+      slice = nl >= 0 ? slice.subarray(nl + 1) : Buffer.alloc(0);
+    }
+    const text = slice.toString('utf8').replace(/^\uFEFF/, '');
+    const allLines = text.split(/\r?\n/).filter(Boolean);
+    const lines = allLines.slice(-maxLines).map((l) => truncate(l, 500));
+    return {
+      path: HOST_LOG,
+      exists: true,
+      startOffset: offset,
+      size,
+      truncated,
+      lineCount: lines.length,
+      totalNewLines: allLines.length,
+      lines,
+    };
+  } catch (e) {
+    return {
+      path: HOST_LOG,
+      exists: false,
+      error: String((e && e.message) || e),
+      truncated: false,
+      size: 0,
+      lineCount: 0,
+      lines: [],
+    };
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 参数 / 启动 / 清理
 // ---------------------------------------------------------------------------
@@ -153,8 +250,33 @@ function buildHostEnv(port, baseEnv = process.env) {
   const prev = baseEnv.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;
   return {
     ...baseEnv,
+    // 测试期隔离：宿主不真实替换系统光标（taskkill /F 不会触发 ProcessExit，避免光标残留）
+    MIJING_TEST_NO_SYSTEM_CURSOR: '1',
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: prev ? `${flag} ${prev}` : flag,
   };
+}
+
+// 兜底恢复系统光标（不受 MIJING_TEST_NO_SYSTEM_CURSOR 影响，始终真实调用 SPI_SETCURSORS）
+// 仅传入原生宿主 exe（旧 Electron 产物不认识 --restore-cursors，调用方需传 restoreCursors:false）。
+function restoreSystemCursors(exe) {
+  if (!exe) return { ok: false, exit: null, durationMs: 0, error: 'exe missing' };
+  const t0 = nowMs();
+  try {
+    execFileSync(exe, ['--restore-cursors'], {
+      stdio: 'ignore',
+      windowsHide: true,
+      timeout: 15000,
+    });
+    return { ok: true, exit: 0, durationMs: nowMs() - t0 };
+  } catch (e) {
+    const exit = e && typeof e.status === 'number' ? e.status : -1;
+    return {
+      ok: false,
+      exit,
+      durationMs: nowMs() - t0,
+      error: e && e.code === 'ETIMEDOUT' ? 'timeout' : String((e && e.message) || e),
+    };
+  }
 }
 
 function launchHost({ exe, port }) {
@@ -200,11 +322,16 @@ function waitForChildExit(child, timeoutMs) {
  * 仅结束本次启动的进程树（taskkill /PID <pid> /T /F），等待宿主退出，
  * 并轮询确认无「秘境星仪」宿主残留与本次 UDF 关联的 msedgewebview2 残留。
  */
-async function terminateHost(child) {
+async function terminateHost(child, opts = {}) {
   const pid = child && child.pid ? child.pid : null;
+  const exe = child && child.spawnargs && child.spawnargs[0] ? child.spawnargs[0] : null;
   let taskkillExit = null;
   if (pid) taskkillExit = killTree(pid);
   const childExited = await waitForChildExit(child, 5000);
+  // taskkill /F 无法运行宿主退出钩子：结束进程树后主动兜底恢复系统光标
+  // 仅在原生宿主上执行（旧 Electron 产物不支持 --restore-cursors，由 perf 传 restoreCursors:false 跳过）
+  const cursorRestore =
+    opts.restoreCursors === false ? { skipped: true, ok: true, exit: null, durationMs: 0 } : restoreSystemCursors(exe);
 
   const deadline = Date.now() + 12000;
   let last = { hosts: [], webviews: [] };
@@ -224,6 +351,7 @@ async function terminateHost(child) {
       ppid: w.ppid,
       commandLine: truncate(w.commandLine, 300),
     })),
+    cursorRestore,
     ok: childExited && last.hosts.length === 0 && last.webviews.length === 0,
   };
 }
@@ -567,6 +695,427 @@ const CURSOR_HOST_PROBE_EXPR = `(async () => {
   return JSON.stringify(out);
 })()`;
 
+// 黑曜鎏金视觉/交互/宿主状态快照：按钮、暗角、__MJ_CONFIG__、__MJ_FX__ API 与 pointer、__MJ_HOST__、
+// html 类名、碎屏退出标志。只读，不修改页面状态。
+const FEATURE_SNAPSHOT_EXPR = `(() => {
+  try {
+    const root = document.documentElement;
+    const container = document.getElementById('desktop-toggles');
+    const readBtn = (id) => {
+      const el = document.getElementById(id);
+      const cs = el ? getComputedStyle(el) : null;
+      return {
+        present: !!el,
+        inToggles: !!(el && container && container.contains(el)),
+        tag: el ? el.tagName : null,
+        active: !!(el && el.classList.contains('active')),
+        ariaPressed: el ? el.getAttribute('aria-pressed') : null,
+        text: el ? (el.innerText || '').trim().slice(0, 40) : null,
+        visible: !!(el && cs && cs.display !== 'none' && cs.visibility !== 'hidden'),
+        disabled: el ? !!el.disabled : null,
+      };
+    };
+    const vEl = document.getElementById('mj-vignette');
+    const vCs = vEl ? getComputedStyle(vEl) : null;
+    const rules = [];
+    const walk = (list) => {
+      if (!list) return;
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        if (!r) continue;
+        // 注意: Chromium 中 CSSStyleRule 也带空的 cssRules(CSS Nesting)，不能据此判为分组规则
+        if (r.selectorText && typeof r.cssText === 'string') {
+          rules.push({ selectorText: r.selectorText, cssText: r.cssText });
+        }
+        if (r.cssRules && r.cssRules.length) walk(r.cssRules);
+      }
+    };
+    try {
+      for (let i = 0; i < document.styleSheets.length; i++) {
+        try { walk(document.styleSheets[i].cssRules); } catch (e) { /* 跨域样式表忽略 */ }
+      }
+    } catch (e) { /* 忽略 */ }
+    const baseRule = rules.find((r) => {
+      const sel = r.selectorText || '';
+      return sel.split(',').some((s) => s.trim() === '#mj-vignette');
+    }) || null;
+    const exitRule = rules.find((r) => {
+      const sel = r.selectorText || '';
+      return /mj-exiting/.test(sel) && /#mj-vignette/.test(sel) && /opacity\\s*:\\s*0/i.test(r.cssText);
+    }) || null;
+    const vignette = {
+      present: !!vEl,
+      ariaHidden: vEl ? vEl.getAttribute('aria-hidden') : null,
+      position: vCs ? vCs.position : null,
+      pointerEvents: vCs ? vCs.pointerEvents : null,
+      zIndex: vCs ? vCs.zIndex : null,
+      opacity: vCs ? vCs.opacity : null,
+      display: vCs ? vCs.display : null,
+      visibility: vCs ? vCs.visibility : null,
+      backgroundImage: vCs ? (vCs.backgroundImage || '').slice(0, 500) : null,
+      hasRadial: !!(baseRule && /radial-gradient/i.test(baseRule.cssText)),
+      ruleHasCenter55_48: !!(baseRule && /radial-gradient\\([^)]*at\\s+55%\\s+48%/i.test(baseRule.cssText)),
+      ruleText: baseRule ? baseRule.cssText.slice(0, 400) : null,
+      exitFadeRule: !!exitRule,
+      exitFadeSelector: exitRule ? exitRule.selectorText : null,
+      exitFadeText: exitRule ? exitRule.cssText.slice(0, 240) : null,
+    };
+    const rawCfg = window.__MJ_CONFIG__;
+    const cfgType = typeof rawCfg;
+    const cfg = (cfgType === 'object' && rawCfg !== null) ? {
+      hasCenterXRatio: Object.prototype.hasOwnProperty.call(rawCfg, 'centerXRatio'),
+      hasCenterYOffsetRatio: Object.prototype.hasOwnProperty.call(rawCfg, 'centerYOffsetRatio'),
+      hasOuterScale: Object.prototype.hasOwnProperty.call(rawCfg, 'outerScale'),
+      centerXRatio: typeof rawCfg.centerXRatio === 'number' ? rawCfg.centerXRatio : null,
+      centerYOffsetRatio: typeof rawCfg.centerYOffsetRatio === 'number' ? rawCfg.centerYOffsetRatio : null,
+      outerScale: typeof rawCfg.outerScale === 'number' ? rawCfg.outerScale : null,
+      valueTypes: {
+        centerXRatio: typeof rawCfg.centerXRatio,
+        centerYOffsetRatio: typeof rawCfg.centerYOffsetRatio,
+        outerScale: typeof rawCfg.outerScale,
+      },
+    } : null;
+    const fx = window.__MJ_FX__;
+    const p = fx && fx.pointer;
+    const h = window.__MJ_HOST__;
+    return JSON.stringify({
+      hostMode: !!(window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function'),
+      toggles: {
+        containerPresent: !!container,
+        btnPerf: readBtn('btn-perf'),
+        btnCursor: readBtn('btn-cursor'),
+      },
+      vignette,
+      config: { type: cfgType, isNull: rawCfg === null, value: cfg },
+      fx: {
+        present: !!fx,
+        keys: fx ? Object.keys(fx).sort() : [],
+        types: {
+          onCursor: fx ? typeof fx.onCursor : 'undefined',
+          onClick: fx ? typeof fx.onClick : 'undefined',
+          setTheme: fx ? typeof fx.setTheme : 'undefined',
+          triggerExitShatter: fx ? typeof fx.triggerExitShatter : 'undefined',
+          showOnboarding: fx ? typeof fx.showOnboarding : 'undefined',
+          hideOnboarding: fx ? typeof fx.hideOnboarding : 'undefined',
+          pointer: p === null ? 'null' : typeof p,
+        },
+      },
+      pointer: {
+        present: !!(p && typeof p === 'object'),
+        keys: p && typeof p === 'object' ? Object.keys(p).sort() : [],
+        x: p && typeof p.x === 'number' ? p.x : null,
+        y: p && typeof p.y === 'number' ? p.y : null,
+        inside: p && typeof p.inside === 'boolean' ? p.inside : null,
+        types: p ? { x: typeof p.x, y: typeof p.y, inside: typeof p.inside } : null,
+      },
+      host: {
+        present: !!(h && typeof h === 'object'),
+        keys: h && typeof h === 'object' ? Object.keys(h).sort() : [],
+        cursorEnabled: h ? h.cursorEnabled : null,
+        cursorEnabledType: h ? typeof h.cursorEnabled : 'undefined',
+        fullscreenApp: h ? h.fullscreenApp : null,
+        fullscreenAppType: h ? typeof h.fullscreenApp : 'undefined',
+      },
+      html: {
+        fullscreenApp: root.classList.contains('mj-fullscreen-app'),
+        powerOff: root.classList.contains('mj-power-off'),
+        customCursor: root.classList.contains('mj-custom-cursor'),
+        className: root.className,
+      },
+      bodyExiting: !!(document.body && document.body.classList.contains('mj-exiting')),
+      exitShatterType: fx ? typeof fx.triggerExitShatter : 'undefined',
+      rendered: typeof window.__mjRendered === 'number' ? window.__mjRendered : null,
+      hidden: !!document.hidden,
+      visibility: document.visibilityState,
+      error: null,
+    });
+  } catch (e) {
+    return JSON.stringify({ error: String(e && e.stack || e) });
+  }
+})()`;
+
+// 指针归一化探测：onCursor(0.75w, 0.25h, true) 应得到 x≈0.5 / y≈-0.5 / inside=true；
+// onCursor(0, 0, false) 应归零；mj-pointer 事件至少派发两次且最后一次为归零态。
+const POINTER_PROBE_EXPR = `(() => {
+  const out = {
+    initial: null,
+    afterInside: null,
+    afterReset: null,
+    events: [],
+    error: null,
+  };
+  const fx = window.__MJ_FX__;
+  const read = () => {
+    const p = fx && fx.pointer;
+    if (!p || typeof p !== 'object') return null;
+    return {
+      x: p.x,
+      y: p.y,
+      inside: p.inside,
+      types: { x: typeof p.x, y: typeof p.y, inside: typeof p.inside },
+    };
+  };
+  const onEvt = (e) => {
+    const d = e && e.detail ? e.detail : {};
+    out.events.push({ x: d.x, y: d.y, inside: d.inside });
+  };
+  try {
+    out.initial = read();
+    if (!fx || typeof fx.onCursor !== 'function') {
+      out.error = 'onCursor unavailable';
+      return JSON.stringify(out);
+    }
+    window.addEventListener('mj-pointer', onEvt);
+    fx.onCursor(Math.round(innerWidth * 0.75), Math.round(innerHeight * 0.25), true, false);
+    out.afterInside = read();
+    fx.onCursor(0, 0, false, false);
+    out.afterReset = read();
+  } catch (e) {
+    out.error = String(e && e.message || e);
+  } finally {
+    try { window.removeEventListener('mj-pointer', onEvt); } catch (e) { /* 忽略 */ }
+    try {
+      if (fx && typeof fx.onCursor === 'function') fx.onCursor(0, 0, false, false);
+    } catch (e) { /* 忽略 */ }
+  }
+  return JSON.stringify(out);
+})()`;
+
+// 宿主模式 #btn-cursor 点击探测：点击后按钮/状态/宿主状态翻转并等待宿主 cursorSetting 回发，
+// 再点一次恢复。已带 4s 超时保护与 finally 兜底恢复，失败不会把光标开关留在关闭态。
+const CURSOR_TOGGLE_PROBE_EXPR = `(async () => {
+  const out = {
+    hostMode: false,
+    initial: null,
+    off: null,
+    on: null,
+    eventsOffCount: 0,
+    eventsOnCount: 0,
+    eventsOffAllFalse: false,
+    eventsOnAllTrue: false,
+    timeoutOff: false,
+    timeoutOn: false,
+    restored: false,
+    error: null,
+  };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const getBtn = () => document.getElementById('btn-cursor');
+  const snap = () => {
+    const b = getBtn();
+    const h = window.__MJ_HOST__ || {};
+    return {
+      present: !!b,
+      active: !!(b && b.classList.contains('active')),
+      ariaPressed: b ? b.getAttribute('aria-pressed') : null,
+      cursorEnabled: typeof h.cursorEnabled === 'boolean' ? h.cursorEnabled : null,
+    };
+  };
+  const events = [];
+  const onEvt = (e) => {
+    const d = e && e.detail ? e.detail : {};
+    events.push(!!d.enabled);
+  };
+  const waitFor = async (pred, timeoutMs) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (pred()) return true;
+      await sleep(30);
+    }
+    return pred();
+  };
+  try {
+    out.hostMode = !!(window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function');
+    out.initial = snap();
+    if (!out.hostMode || !out.initial.present) {
+      out.error = !out.hostMode ? 'host mode unavailable' : 'btn-cursor missing';
+      return JSON.stringify(out);
+    }
+    if (out.initial.cursorEnabled !== true) {
+      out.error = 'initial cursorEnabled not true';
+      return JSON.stringify(out);
+    }
+    window.addEventListener('mj-cursor-setting', onEvt);
+    getBtn().click();
+    out.timeoutOff = !(await waitFor(() => {
+      const s = snap();
+      return s.cursorEnabled === false && s.active === false && s.ariaPressed === 'false'
+        && events.filter((v) => v === false).length >= 2;
+    }, 4000));
+    out.off = snap();
+    out.eventsOffCount = events.filter((v) => v === false).length;
+    out.eventsOffAllFalse = out.eventsOffCount > 0 && events.every((v) => v === false);
+
+    getBtn().click();
+    out.timeoutOn = !(await waitFor(() => {
+      const s = snap();
+      return s.cursorEnabled === true && s.active === true && s.ariaPressed === 'true'
+        && events.filter((v) => v === true).length >= 2;
+    }, 4000));
+    out.on = snap();
+    out.eventsOnCount = events.filter((v) => v === true).length;
+    out.eventsOnAllTrue = out.eventsOnCount > 0 && events.filter((v) => v === true).length === out.eventsOnCount;
+  } catch (e) {
+    out.error = String(e && e.message || e);
+  } finally {
+    try {
+      window.removeEventListener('mj-cursor-setting', onEvt);
+      let s = snap();
+      if (s.cursorEnabled !== true || s.active !== true) {
+        // 兜底恢复：当前为关则再点一次
+        const b = getBtn();
+        if (b) b.click();
+        await waitFor(() => {
+          const x = snap();
+          return x.cursorEnabled === true && x.active === true && x.ariaPressed === 'true';
+        }, 3000);
+      }
+      s = snap();
+      out.restored = s.cursorEnabled === true && s.active === true && s.ariaPressed === 'true';
+    } catch (e) {
+      out.error = (out.error ? out.error + '; ' : '') + 'restore: ' + String(e && e.message || e);
+    }
+  }
+  return JSON.stringify(out);
+})()`;
+
+// #btn-perf 低占用开关探测：点击切 html.mj-power-off 并移除按钮 active，再点一次完全恢复。
+const PERF_TOGGLE_PROBE_EXPR = `(async () => {
+  const out = {
+    initial: null,
+    afterOff: null,
+    afterOn: null,
+    timeoutOff: false,
+    timeoutOn: false,
+    error: null,
+  };
+  const root = document.documentElement;
+  const getBtn = () => document.getElementById('btn-perf');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const snap = () => {
+    const b = getBtn();
+    return {
+      present: !!b,
+      active: !!(b && b.classList.contains('active')),
+      ariaPressed: b ? b.getAttribute('aria-pressed') : null,
+      powerOffClass: root.classList.contains('mj-power-off'),
+    };
+  };
+  const waitFor = async (pred, timeoutMs) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (pred()) return true;
+      await sleep(30);
+    }
+    return pred();
+  };
+  try {
+    out.initial = snap();
+    if (!out.initial.present) {
+      out.error = 'btn-perf missing';
+      return JSON.stringify(out);
+    }
+    getBtn().click();
+    out.timeoutOff = !(await waitFor(() => {
+      const s = snap();
+      return s.powerOffClass === true && s.active === false && s.ariaPressed === 'false';
+    }, 2000));
+    out.afterOff = snap();
+    if (out.initial.active) {
+      getBtn().click();
+      out.timeoutOn = !(await waitFor(() => {
+        const s = snap();
+        return s.powerOffClass === false && s.active === true && s.ariaPressed === 'true';
+      }, 2000));
+      out.afterOn = snap();
+    } else {
+      // 初始即关闭时只验证一次切换即可恢复
+      out.afterOn = out.afterOff;
+      out.timeoutOn = false;
+    }
+  } catch (e) {
+    out.error = String(e && e.message || e);
+  } finally {
+    try {
+      // 兜底恢复低占用开启（无 mj-power-off 且按钮 active）
+      if (root.classList.contains('mj-power-off')) {
+        const b = getBtn();
+        if (b) b.click();
+        await waitFor(() => {
+          const s = snap();
+          return s.powerOffClass === false && s.active === true && s.ariaPressed === 'true';
+        }, 2000);
+      }
+    } catch (e) { /* 忽略 */ }
+  }
+  return JSON.stringify(out);
+})()`;
+
+// 全屏应用自动暂停探测：低占用开启时加 html.mj-fullscreen-app 应暂停主循环渲染（__mjRendered 不增长），
+// 移除后恢复渲染。仅模拟页面 class，不发送宿主消息，结束后必定移除该类。
+const FULLSCREEN_PAUSE_PROBE_EXPR = `(async () => {
+  const out = {
+    hiddenBefore: !!document.hidden,
+    lowPowerOn: null,
+    hostFullscreenBefore: null,
+    classBefore: null,
+    s0: null,
+    s1: null,
+    s2: null,
+    suspendedDelta: null,
+    resumedDelta: null,
+    rafCount: 0,
+    restored: false,
+    error: null,
+  };
+  const root = document.documentElement;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    out.classBefore = root.classList.contains('mj-fullscreen-app');
+    out.lowPowerOn = !root.classList.contains('mj-power-off');
+    const h = window.__MJ_HOST__ || {};
+    out.hostFullscreenBefore = h.fullscreenApp === true;
+    if (out.hiddenBefore) {
+      out.error = 'page hidden';
+      return JSON.stringify(out);
+    }
+    if (!out.lowPowerOn) {
+      out.error = 'low power mode off';
+      return JSON.stringify(out);
+    }
+    if (out.classBefore || out.hostFullscreenBefore) {
+      out.error = 'fullscreen already active';
+      return JSON.stringify(out);
+    }
+    root.classList.add('mj-fullscreen-app');
+    await sleep(300);
+    out.s0 = typeof window.__mjRendered === 'number' ? window.__mjRendered : 0;
+    const t0 = performance.now();
+    await new Promise((resolve) => {
+      const tick = () => {
+        out.rafCount++;
+        if (performance.now() - t0 >= 1000) resolve();
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    out.s1 = typeof window.__mjRendered === 'number' ? window.__mjRendered : 0;
+    out.suspendedDelta = out.s1 - out.s0;
+  } catch (e) {
+    out.error = String(e && e.message || e);
+  } finally {
+    try {
+      root.classList.remove('mj-fullscreen-app');
+      await sleep(800);
+      out.s2 = typeof window.__mjRendered === 'number' ? window.__mjRendered : 0;
+      if (out.s1 !== null && out.s2 !== null) out.resumedDelta = out.s2 - out.s1;
+      out.restored = !root.classList.contains('mj-fullscreen-app');
+    } catch (e) {
+      out.error = (out.error ? out.error + '; ' : '') + 'restore: ' + String(e && e.message || e);
+    }
+  }
+  return JSON.stringify(out);
+})()`;
+
 /**
  * 提取 url(...) 中的 SVG 数据 URI 并解码为小写文本，兼容 URL 编码（%23ffba42）、
  * 原始十六进制（#ffba42）与 base64 data URI。
@@ -712,6 +1261,162 @@ function evaluateChecks(pageState, errors, favicon, screenshot) {
     return noHide(hostProbe.before) && noHide(hostProbe.afterInteractive) && noHide(hostProbe.afterWait);
   })();
 
+  // ---- 黑曜鎏金视觉 / 交互 / 宿主状态桥（featureProbes 由主流程探测写入）----
+  const probes = pageState.featureProbes || {};
+  const init = probes.initial && !probes.initial.error ? probes.initial : null;
+  const fin = probes.finalSnapshot && !probes.finalSnapshot.error ? probes.finalSnapshot : null;
+  const pProbe = probes.pointer || null;
+  const cProbe = probes.cursorToggle || null;
+  const perfProbe = probes.perfToggle || null;
+  const fsProbe = probes.fullscreenPause || null;
+  const isNum = (v) => typeof v === 'number' && isFinite(v);
+  const approx = (a, b, eps) => isNum(a) && Math.abs(a - b) <= eps;
+
+  const btnCursorInit = init && init.toggles ? init.toggles.btnCursor : null;
+  const btnPerfInit = init && init.toggles ? init.toggles.btnPerf : null;
+  const btnCursorFin = fin && fin.toggles ? fin.toggles.btnCursor : null;
+  const btnPerfFin = fin && fin.toggles ? fin.toggles.btnPerf : null;
+  const togglesPresentOk = !!(
+    init &&
+    init.toggles &&
+    init.toggles.containerPresent === true &&
+    btnCursorInit && btnCursorInit.present === true && btnCursorInit.inToggles === true &&
+    btnPerfInit && btnPerfInit.present === true && btnPerfInit.inToggles === true
+  );
+  const togglesInitialStateOk = !!(
+    btnCursorInit && btnPerfInit &&
+    btnCursorInit.active === true && btnCursorInit.ariaPressed === 'true' &&
+    btnPerfInit.active === true && btnPerfInit.ariaPressed === 'true' &&
+    init.host && init.host.cursorEnabled === true
+  );
+
+  const vig = init && init.vignette ? init.vignette : null;
+  const vigOpacity = vig ? parseFloat(vig.opacity) : NaN;
+  const vignetteOk = !!(
+    vig &&
+    vig.present === true &&
+    vig.position === 'fixed' &&
+    vig.pointerEvents === 'none' &&
+    isFinite(vigOpacity) && vigOpacity > 0 &&
+    vig.display !== 'none' &&
+    vig.visibility !== 'hidden' &&
+    vig.hasRadial === true &&
+    vig.ruleHasCenter55_48 === true &&
+    vig.exitFadeRule === true &&
+    fin && fin.vignette && fin.vignette.present === true && fin.vignette.exitFadeRule === true
+  );
+
+  const cfgInfo = init && init.config ? init.config : { type: 'undefined', isNull: false, value: null };
+  const cfgVal = cfgInfo.value;
+  const cfgUndefined = cfgInfo.type === 'undefined' || (cfgInfo.type === 'object' && cfgInfo.isNull === true);
+  const cfgValidShape = cfgUndefined || (cfgInfo.type === 'object' && cfgVal !== null && typeof cfgVal === 'object');
+  const inRangeOrAbsent = (v, lo, hi) => v === null || (isNum(v) && v >= lo && v <= hi);
+  const cfgFieldTypesOk = !cfgVal || (
+    (!cfgVal.hasCenterXRatio || (cfgVal.valueTypes.centerXRatio === 'number' && isNum(cfgVal.centerXRatio))) &&
+    (!cfgVal.hasCenterYOffsetRatio || (cfgVal.valueTypes.centerYOffsetRatio === 'number' && isNum(cfgVal.centerYOffsetRatio))) &&
+    (!cfgVal.hasOuterScale || (cfgVal.valueTypes.outerScale === 'number' && isNum(cfgVal.outerScale)))
+  );
+  const cfgRangesOk = !cfgVal || (
+    inRangeOrAbsent(cfgVal.centerXRatio, 0.54, 0.56) &&
+    inRangeOrAbsent(cfgVal.centerYOffsetRatio, -0.06, 0.08) &&
+    inRangeOrAbsent(cfgVal.outerScale, 0.92, 0.95)
+  );
+  const cfgHasCenterOverride = !!(cfgVal && (cfgVal.hasCenterXRatio || cfgVal.hasCenterYOffsetRatio));
+  // 默认无 __MJ_CONFIG__ 时，暗角规则 at 55% 48% 间接验证 MJ_LAYOUT 默认 centerXRatio=0.55 / centerYOffsetRatio=0.02；
+  // 若测试通过 __MJ_CONFIG__ 覆写中心参数，则只校验覆写值范围（暗角 CSS 为静态默认值）。
+  const layoutConfigOk = !!(
+    cfgValidShape && cfgFieldTypesOk && cfgRangesOk &&
+    vig && vig.hasRadial === true &&
+    (cfgHasCenterOverride ? true : vig.ruleHasCenter55_48 === true)
+  );
+
+  const fxInit = init && init.fx ? init.fx : null;
+  const requiredFxFns = ['onCursor', 'onClick', 'setTheme', 'triggerExitShatter', 'showOnboarding', 'hideOnboarding'];
+  const fxApiNamesOk = !!(
+    fxInit && fxInit.present === true && fxInit.types &&
+    requiredFxFns.every((k) => fxInit.types[k] === 'function') &&
+    fxInit.types.pointer === 'object'
+  );
+
+  const vecTypesOk = (v) => !!(
+    v && v.types && v.types.x === 'number' && v.types.y === 'number' && v.types.inside === 'boolean' &&
+    isNum(v.x) && isNum(v.y) && typeof v.inside === 'boolean'
+  );
+  const pInit = init && init.pointer ? init.pointer : null;
+  const pInside = pProbe ? pProbe.afterInside : null;
+  const pReset = pProbe ? pProbe.afterReset : null;
+  const pEvents = pProbe && Array.isArray(pProbe.events) ? pProbe.events : [];
+  const lastP = pEvents[pEvents.length - 1] || null;
+  const fxPointerOk = !!(
+    pInit && pInit.present === true && vecTypesOk(pInit) &&
+    pProbe && !pProbe.error &&
+    vecTypesOk(pInside) && pInside.inside === true &&
+    approx(pInside.x, 0.5, 0.02) && approx(pInside.y, -0.5, 0.02) &&
+    vecTypesOk(pReset) && pReset.inside === false && pReset.x === 0 && pReset.y === 0 &&
+    pEvents.length >= 2 &&
+    lastP && lastP.inside === false && lastP.x === 0 && lastP.y === 0
+  );
+
+  const hostInit = init && init.host ? init.host : null;
+  const htmlInit = init && init.html ? init.html : null;
+  const hostFin = fin && fin.host ? fin.host : null;
+  const htmlFin = fin && fin.html ? fin.html : null;
+  const hostBridgeOk = !!(
+    init && init.hostMode === true &&
+    hostInit && hostInit.present === true &&
+    hostInit.cursorEnabledType === 'boolean' && hostInit.fullscreenAppType === 'boolean' &&
+    hostInit.cursorEnabled === true && hostInit.fullscreenApp === false &&
+    htmlInit && htmlInit.fullscreenApp === false && htmlInit.fullscreenApp === hostInit.fullscreenApp &&
+    hostFin && htmlFin && hostFin.fullscreenAppType === 'boolean' && hostFin.fullscreenApp === false &&
+    htmlFin.fullscreenApp === hostFin.fullscreenApp &&
+    init.bodyExiting === false
+  );
+
+  const cursorToggleHostOk = !!(
+    cProbe && !cProbe.error && cProbe.hostMode === true &&
+    cProbe.initial && cProbe.initial.present === true && cProbe.initial.active === true &&
+    cProbe.initial.ariaPressed === 'true' && cProbe.initial.cursorEnabled === true &&
+    cProbe.timeoutOff === false && cProbe.timeoutOn === false &&
+    cProbe.off && cProbe.off.cursorEnabled === false && cProbe.off.active === false && cProbe.off.ariaPressed === 'false' &&
+    cProbe.on && cProbe.on.cursorEnabled === true && cProbe.on.active === true && cProbe.on.ariaPressed === 'true' &&
+    cProbe.eventsOffCount >= 2 && cProbe.eventsOffAllFalse === true &&
+    cProbe.eventsOnCount >= 2 && cProbe.eventsOnAllTrue === true &&
+    cProbe.restored === true &&
+    btnCursorFin && btnCursorFin.active === true && btnCursorFin.ariaPressed === 'true' &&
+    fin && fin.host && fin.host.cursorEnabled === true
+  );
+
+  const perfToggleOk = !!(
+    perfProbe && !perfProbe.error &&
+    perfProbe.initial && perfProbe.initial.present === true && perfProbe.initial.active === true &&
+    perfProbe.initial.ariaPressed === 'true' && perfProbe.initial.powerOffClass === false &&
+    perfProbe.timeoutOff === false && perfProbe.timeoutOn === false &&
+    perfProbe.afterOff && perfProbe.afterOff.powerOffClass === true &&
+    perfProbe.afterOff.active === false && perfProbe.afterOff.ariaPressed === 'false' &&
+    perfProbe.afterOn && perfProbe.afterOn.powerOffClass === false &&
+    perfProbe.afterOn.active === true && perfProbe.afterOn.ariaPressed === 'true' &&
+    btnPerfFin && btnPerfFin.active === true && btnPerfFin.ariaPressed === 'true' &&
+    fin && fin.html && fin.html.powerOff === false
+  );
+
+  const fullscreenPauseOk = !!(
+    fsProbe && !fsProbe.error &&
+    fsProbe.hiddenBefore === false && fsProbe.lowPowerOn === true &&
+    fsProbe.classBefore === false && fsProbe.hostFullscreenBefore === false &&
+    fsProbe.suspendedDelta === 0 && fsProbe.rafCount >= 5 &&
+    isNum(fsProbe.resumedDelta) && fsProbe.resumedDelta >= 3 &&
+    fsProbe.restored === true &&
+    fin && fin.html && fin.html.fullscreenApp === false &&
+    fin.host && fin.host.fullscreenApp === false &&
+    fin.bodyExiting === false
+  );
+
+  const exitShatterGuardOk = !!(
+    init && init.exitShatterType === 'function' && init.bodyExiting === false &&
+    fin && fin.exitShatterType === 'function' && fin.bodyExiting === false &&
+    fin.html && typeof fin.html.className === 'string' && !/mj-exiting/.test(fin.html.className)
+  );
+
   return {
     hrefOk: pageState.href === EXPECTED_HREF,
     titleOk: pageState.title === EXPECTED_TITLE,
@@ -727,6 +1432,17 @@ function evaluateChecks(pageState, errors, favicon, screenshot) {
     fxCanvasCountOk: pageState.canvasCount === 2,
     fxCursorThemeOk,
     fxCursorHostNoHideOk,
+    fxApiNamesOk,
+    togglesPresentOk,
+    togglesInitialStateOk,
+    vignetteOk,
+    layoutConfigOk,
+    fxPointerOk,
+    hostBridgeOk,
+    cursorToggleHostOk,
+    perfToggleOk,
+    fullscreenPauseOk,
+    exitShatterGuardOk,
     faviconOk,
     noExceptions: errors.exceptions.length === 0,
     noConsoleErrors: errors.consoleErrors.length === 0,
@@ -735,6 +1451,94 @@ function evaluateChecks(pageState, errors, favicon, screenshot) {
     noBadResponses: errors.badResponses.length === 0,
     screenshotOk: !!(screenshot && screenshot.ok),
   };
+}
+
+// 测试隔离下不应出现的真实系统光标操作/失败日志（MIJING_TEST_NO_SYSTEM_CURSOR=1 时宿主应跳过真实 apply/restore）
+const FORBIDDEN_CURSOR_LOG_PATTERNS = [
+  /\[cursor\] apply arrow=/,
+  /\[cursor\] resource missing/,
+  /\[cursor\] write cursor failed/,
+  /\[cursor\] load cursor failed/,
+  /\[cursor\] set system cursor failed/,
+  /\[cursor\] apply cursor exception/,
+  /\[cursor\] restore exception/,
+  /\[cursor\] restore call returned false/,
+  /\[cursor\] persist setting/,
+  /\[cursor\] restored reason=(?!hard\b)/,
+];
+
+/**
+ * 汇总本轮 host.log 新增行的关键标记与违规行。
+ * 只读取本次测试期间新增日志（由 captureLogMarker/readHostLogSince 划定范围）。
+ */
+function analyzeHostLogRun(logRun) {
+  const lines = logRun && Array.isArray(logRun.lines) ? logRun.lines : [];
+  const count = (needle) => lines.filter((l) => l.includes(needle)).length;
+  const warnErrorLines = lines.filter((l) => /\[(WARN|ERROR)\]/.test(l));
+  const forbiddenCursorLines = lines.filter(
+    (l) => l.includes('[cursor]') && FORBIDDEN_CURSOR_LOG_PATTERNS.some((re) => re.test(l))
+  );
+  return {
+    lineCount: lines.length,
+    totalNewLines: logRun && typeof logRun.totalNewLines === 'number' ? logRun.totalNewLines : lines.length,
+    truncated: !!(logRun && logRun.truncated),
+    initializedEnabled: count('[cursor] initialized enabled=1') > 0,
+    testModeSkipApplyCount: count('[cursor] test-mode skip-apply enabled=1'),
+    testModeSkipRestorePageCount: count('[cursor] test-mode skip-restore reason=page'),
+    enabledOffPageCount: count('[cursor] enabled=0 source=page'),
+    enabledOnPageCount: count('[cursor] enabled=1 source=page'),
+    restoredHardCount: count('[cursor] restored reason=hard'),
+    cursorLineCount: lines.filter((l) => l.includes('[cursor]')).length,
+    fullscreenLineCount: lines.filter((l) => l.includes('[fullscreen]')).length,
+    warnErrorLines,
+    forbiddenCursorLines,
+    cursorLines: lines.filter((l) => l.includes('[cursor]')).slice(-40),
+  };
+}
+
+/**
+ * 宿主日志 / --restore-cursors CLI / 清理相关检查（在 cleanup 完成、读取本轮新增日志后调用）。
+ */
+function evaluateHostChecks({ errors, hostLogRun, cleanup, cleanupLog, featureProbes }) {
+  const log = analyzeHostLogRun(hostLogRun);
+  const probes = featureProbes || {};
+  const cli = probes.cursorCli || null;
+  const cleanupLines = cleanupLog && Array.isArray(cleanupLog.lines) ? cleanupLog.lines : [];
+  const cleanupRestoredHard = cleanupLines.some((l) => l.includes('[cursor] restored reason=hard'));
+
+  const logErrors = errors && Array.isArray(errors.logErrors) ? errors.logErrors : null;
+  const cursorLogOk = !!(
+    log.initializedEnabled &&
+    log.enabledOffPageCount >= 1 &&
+    log.enabledOnPageCount >= 1
+  );
+  const cursorTestModeLogOk = !!(
+    log.testModeSkipApplyCount >= 1 &&
+    log.testModeSkipRestorePageCount >= 1 &&
+    log.forbiddenCursorLines.length === 0
+  );
+  const cursorRestoreLogOk = !!(cleanupRestoredHard && log.restoredHardCount >= 1);
+  const cursorCleanupOk = !!(cleanup && cleanup.cursorRestore && cleanup.cursorRestore.ok === true);
+  const cursorCliOk = !!(
+    cli && cli.ok === true && cli.exit === 0 &&
+    cli.restoredLog === true && cli.noStartupLog === true &&
+    Array.isArray(cli.warnErrorLines) && cli.warnErrorLines.length === 0 &&
+    cli.hostStillAlive === true && cli.hostCount === 1 &&
+    Array.isArray(cli.extraHostPids) && cli.extraHostPids.length === 0 &&
+    isNumLite(cli.durationMs) && cli.durationMs < 5000
+  );
+  return {
+    noLogErrors: !!(logErrors && logErrors.length === 0 && log.warnErrorLines.length === 0),
+    cursorLogOk,
+    cursorTestModeLogOk,
+    cursorRestoreLogOk,
+    cursorCleanupOk,
+    cursorCliOk,
+  };
+}
+
+function isNumLite(v) {
+  return typeof v === 'number' && isFinite(v);
 }
 
 // ---------------------------------------------------------------------------
@@ -765,7 +1569,10 @@ async function main() {
     errors: null,
     network: null,
     screenshot: null,
+    featureProbes: null,
     cleanup: null,
+    cleanupLog: null,
+    hostLog: null,
     hostLogTail: null,
     fatalError: null,
     ok: false,
@@ -799,6 +1606,8 @@ async function main() {
 
   let child = null;
   let cdp = null;
+  // 记录本轮启动前 host.log 的字节位置，清理后只校验本次运行新增的日志
+  const logMarker = captureLogMarker();
 
   try {
     const tLaunch = nowMs();
@@ -1021,6 +1830,91 @@ async function main() {
     }
     pageState.cursorProbe = cursorProbe;
 
+    // ---- 黑曜鎏金增量探测（截图/主题/光标探测之后，保持截图干净）----
+    const featureProbes = {
+      initial: null,
+      pointer: null,
+      cursorToggle: null,
+      perfToggle: null,
+      fullscreenPause: null,
+      finalSnapshot: null,
+      cursorCli: null,
+    };
+    const runFeatureProbe = async (name, expr) => {
+      try {
+        return JSON.parse(await evalPage(cdp, expr));
+      } catch (e) {
+        const msg = String(e && e.message ? e.message : e);
+        errors.logErrors.push('功能探测失败(' + name + '): ' + truncate(msg, 300));
+        return { error: 'probe failed: ' + msg };
+      }
+    };
+    featureProbes.initial = await runFeatureProbe('initial', FEATURE_SNAPSHOT_EXPR);
+    featureProbes.pointer = await runFeatureProbe('pointer', POINTER_PROBE_EXPR);
+    featureProbes.cursorToggle = await runFeatureProbe('cursorToggle', CURSOR_TOGGLE_PROBE_EXPR);
+    await sleep(150);
+    featureProbes.perfToggle = await runFeatureProbe('perfToggle', PERF_TOGGLE_PROBE_EXPR);
+    await sleep(100);
+    featureProbes.fullscreenPause = await runFeatureProbe('fullscreenPause', FULLSCREEN_PAUSE_PROBE_EXPR);
+    featureProbes.finalSnapshot = await runFeatureProbe('finalSnapshot', FEATURE_SNAPSHOT_EXPR);
+
+    // ---- --restore-cursors CLI 验证（宿主仍存活期间）：exit 0、不启动 UI/不抢单实例、日志 restored reason=hard ----
+    try {
+      const tCli = nowMs();
+      const cliMarker = captureLogMarker();
+      const cliRestore = restoreSystemCursors(exe);
+      const cliLog = readHostLogSince(cliMarker);
+      let residAfterCli = null;
+      let residErr = null;
+      try {
+        residAfterCli = getResiduals();
+      } catch (e) {
+        residErr = String(e && e.message ? e.message : e);
+      }
+      const cliRestoredLog = cliLog.lines.some((l) => l.includes('[cursor] restored reason=hard'));
+      const cliWarnError = cliLog.lines.filter((l) => /\[(WARN|ERROR)\]/.test(l));
+      const cliNoStartup = !cliLog.lines.some((l) =>
+        /=== 秘境星仪|\[host\] startup|\[tray\]|\[wallpaper\]|\[single-instance\]|WebView2 Runtime version=/.test(l)
+      );
+      const hostStillAlive = child.exitCode === null && child.signalCode === null;
+      const hostPids = residAfterCli ? residAfterCli.hosts.map((h) => h.pid) : [];
+      const extraHostPids = hostPids.filter((p) => p !== child.pid);
+      const cliOk = !!(
+        cliRestore.ok && cliRestore.exit === 0 &&
+        cliRestoredLog && cliNoStartup &&
+        cliWarnError.length === 0 &&
+        residAfterCli && hostStillAlive &&
+        residAfterCli.hosts.length === 1 && residAfterCli.hosts[0].pid === child.pid &&
+        extraHostPids.length === 0 &&
+        isNumLite(cliRestore.durationMs) && cliRestore.durationMs < 5000
+      );
+      featureProbes.cursorCli = {
+        ok: cliOk,
+        exit: cliRestore.exit,
+        restoreOk: cliRestore.ok,
+        durationMs: cliRestore.durationMs,
+        totalMs: nowMs() - tCli,
+        restoredLog: cliRestoredLog,
+        noStartupLog: cliNoStartup,
+        warnErrorLines: cliWarnError,
+        hostStillAlive,
+        hostCount: residAfterCli ? residAfterCli.hosts.length : null,
+        hostPids,
+        extraHostPids,
+        webviewCountAfter: residAfterCli ? residAfterCli.webviews.length : null,
+        logTruncated: !!cliLog.truncated,
+        logLines: cliLog.lines.slice(-20),
+        residualError: residErr,
+        error: cliRestore.error || cliLog.error || residErr || null,
+      };
+    } catch (e) {
+      const msg = String(e && e.message ? e.message : e);
+      featureProbes.cursorCli = { ok: false, error: msg };
+      errors.logErrors.push('--restore-cursors 验证失败: ' + truncate(msg, 300));
+    }
+    pageState.featureProbes = featureProbes;
+    report.featureProbes = featureProbes;
+
     report.errors = errors;
     report.checks = evaluateChecks(pageState, errors, { network: net.favicon, fetch: faviconFetch }, screenshot);
   } catch (e) {
@@ -1035,12 +1929,26 @@ async function main() {
       cdp = null;
     }
     if (child) {
+      const cleanupMarker = captureLogMarker();
       report.cleanup = await terminateHost(child);
+      report.cleanupLog = readHostLogSince(cleanupMarker, { maxLines: 200 });
       child = null;
     }
   }
 
   report.checks.cleanupOk = !!(report.cleanup && report.cleanup.ok);
+  const hostLogRun = readHostLogSince(logMarker);
+  report.hostLog = analyzeHostLogRun(hostLogRun);
+  Object.assign(
+    report.checks,
+    evaluateHostChecks({
+      errors: report.errors,
+      hostLogRun,
+      cleanup: report.cleanup,
+      cleanupLog: report.cleanupLog,
+      featureProbes: report.featureProbes,
+    })
+  );
   report.hostLogTail = readHostLogTail(20);
   report.ok = !report.fatalError && REQUIRED_CHECKS.every((k) => report.checks[k] === true);
 
@@ -1064,8 +1972,12 @@ module.exports = {
   ps,
   getResiduals,
   readHostLogTail,
+  captureLogMarker,
+  readHostLogSince,
+  analyzeHostLogRun,
   parseArgs,
   buildHostEnv,
+  restoreSystemCursors,
   launchHost,
   killTree,
   waitForChildExit,

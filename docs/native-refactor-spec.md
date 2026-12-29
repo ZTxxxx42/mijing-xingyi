@@ -1,14 +1,18 @@
 # 秘境星仪 v2.0.0 原生重构规格（Electron → C# + WebView2）
 
-> **状态：v2.0.0 已完成（历史）、v2.1.0 已交付（历史）；当前版本 v2.1.1 已交付**——原生宿主、构建/打包脚本、MSI 安装包与自绘向导 EXE 安装引导程序均已落地。v2.0.0 与 v2.1.0 的交付物与正文保留为历史；v2.1.1 的变更、构建核验与产物清单见文末「v2.1.1 更新记录」。
+> **状态：v2.0.0 已完成（历史）、v2.1.0 已交付（历史）；当前已发布版本 v2.1.1 已交付；其后的「黑曜鎏金」整体打磨为「未发布 / 开发中」（基于 v2.1.1 之后，尚未升版本、尚未重新打包或发布）**——原生宿主、构建/打包脚本、MSI 安装包与自绘向导 EXE 安装引导程序均已落地。v2.0.0 与 v2.1.0 的交付物与正文保留为历史；v2.1.1 的变更、构建核验与产物清单见文末「v2.1.1 更新记录」；其后未发布的「黑曜鎏金」打磨见文末「「黑曜鎏金」整体打磨更新记录（未发布，基于 v2.1.1 之后）」。
 >
 > **v2.1.1 最终交付物**：`release/秘境星仪-2.1.1-x64.msi`（1,511,424 字节，约 1.44 MB / 1.43 MiB，SHA256 `045F2B0E4A47D2CEE66D9130D3EBB8458FEDA725B57CA30FBC608DDD3EB59AEA`）；`release/秘境星仪-2.1.1-x64-安装.exe`（1,688,576 字节，约 1.61 MB / 1.60 MiB，SHA256 `D6EB83ED76819730856350B02D1248B395B6152A4A179B51A5F910A1A4F458F9`，带金色图标、760×476 自定义安装向导，内嵌同一份 MSI，支持 `/quiet` `/passive` `/norestart`、`--extract <目录>`、`--sha256`、`--help`）。`dist\秘境星仪\` 30 个文件共 2,444,230 字节（约 2.33 MB），宿主 exe 392,704 字节。ProductCode `{02DEF438-CB1E-440C-88C0-B8C96EBDB8EA}`，UpgradeCode 沿用 `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`（`MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"`，支持从 1.x / 2.0.0 / 2.1.0 直接升级）。
 >
 > **构建顺序（v2.1.1）**：`scripts/build-native.ps1` → `scripts/build-msi.ps1` → `scripts/build-setup.ps1` → `node scripts/verify-setup.js`（27 项核验，输出 `SETUP_VERIFY_OK`）；可选 `node scripts/smoke.js`（21 项必需检查，`SMOKE_OK`）与 `node scripts/perf.js`（约 60 s，`PERF_OK`，性能基准沿用 2.1.0）。
 >
+> **构建顺序（未发布「黑曜鎏金」开发构建）**：`node scripts/gen-cursors.js`（可选 `--check` 校验；`native/cursors/arrow.cur` / `hand.cur` 已随仓提交）→ `scripts/build-native.ps1`（检查并嵌入两个 `.cur` 资源）→ 其余同上。尚未重建 MSI / Setup，未升版本。
+>
 > **v2.1.1 新特性索引**：主题星盘自定义光标（独立浏览器预览 `html.mj-custom-cursor` 自绘星盘光标，基础区域 `cursor: none`，四套主题 data-URI SVG 星盘，交互控件 `var(--mj-cursor-pointer)`、文本输入 `text`、`#loader` 始终 CSS 星盘；空闲 3.6 s 由 `html.mj-cursor-idle` 交还 CSS 静态星盘、唤醒时抬升星环 alpha ≥0.85 再撤回；恢复系统指针覆盖出窗 / 失焦 / 页面隐藏 / 拖拽出窗松手 / 碎屏退出）；宿主模式绝不隐藏系统指针，仅 `cursor.interactive`（桌面层且命中 `panel.HitRects` 交互区）时在 `#mj-fx-canvas` 叠加 30 px 主题星盘并跳过空闲淡出、点击可唤回；`InputForwarder` `cursor` 消息新增 `interactive`，preload 四参数转发 `onCursor(x, y, inside, interactive)`；smoke 必需检查 19→21（`fxCursorThemeOk`、`fxCursorHostNoHideOk`）；版本 2.1.1 与新 ProductCode。
 >
 > **v2.1.0 新特性索引（历史）**：启动加载排版（「秘境星仪 / 正在唤醒神圣几何法阵...」）；`app/fx.css` + `app/fx.js`（鼠标拖尾 / 微准星、点击特效、`#mj-fx-canvas`、空闲休眠）；首次启动引导卡片 `#mj-onboard` 与 `?` 按钮 `#btn-guide` 重播；宿主 → 页面消息 `cursor` / `clickEffect` / `exitShatter` 与页面 → 宿主 `exitShatterDone`，宿主 `Exiting` 谓词与 3000 ms 兜底；preload `hitRects` 纳入引导卡片；安装引导程序自绘向导 UI 与真实退出码（0 / 3010 / 1641 / 1602）；版本 2.1.0 与 ProductCode `{C7D7BAF1-29F3-469A-975C-A8D99646A5F8}`。
+>
+> **黑曜鎏金打磨（未发布，基于 v2.1.1 之后）特性索引**：黑曜鎏金系统光标（`native/CursorManager.cs` + `scripts/gen-cursors.js` + `native/cursors/`，托盘与控制台双入口可开关，退出 / 异常 / `--restore-cursors` 自动恢复）；构图与光影重构（`MJ_LAYOUT` 构图配置、UnrealBloom 参数与构造顺序修正、暗角 `#mj-vignette`、鎏金环色与贴图细节）；氛围动态与 3D 视差（金尘粒子星场 + 中景 / 前景尘、呼吸动画、`mj-pointer` / `__MJ_FX__.pointer`）；低占用与前台全屏自动暂停（800 ms 全屏检测、`fullscreenApp`、`mj-fullscreen-app` / `mj-power-off`、`shouldSuspendRendering()`）；碎屏动画润色（`T_CRACK` / `T_HOLD` / `T_TOTAL`、`exitShatterDone` 单次防重与 2400 ms 看门狗）。详见文末「「黑曜鎏金」整体打磨更新记录（未发布，基于 v2.1.1 之后）」。
 >
 > **v2.1.0 历史交付物（已由 2.1.1 取代）**：`release/秘境星仪-2.1.0-x64.msi`（1,503,232 字节，约 1.43 MB，SHA256 `FEC8CBFD9132C728BB3900239F2FBDF4874E677F351C3A245E4F942C23040AD2`）；`release/秘境星仪-2.1.0-x64-安装.exe`（1,680,384 字节，约 1.60 MB，SHA256 `9213D74A3A02AC00968A1511D598A20E855F633137666F3E1F09B0C9793322D8`），`dist\秘境星仪\` 30 个文件共 2,424,507 字节（2.31 MB）。v2.1.0 安装包不再随仓库 `release/` 提供，GitHub Releases 的 v2.1.0 tag 仍保留其资产。
 >
@@ -356,6 +360,137 @@ preload 的 `hitRects` 变更：
 GitHub Release v2.1.1 资产命名：`MijingXingyi-2.1.1-x64-Setup.exe`、`MijingXingyi-2.1.1-x64.msi`、`SHA256SUMS.txt`。
 
 > **取代关系**：v2.1.1 的 MSI 与 Setup 取代 v2.1.0 的对应文件，v2.1.0 安装包不再随仓库 `release/` 提供；其 Release 资产仍保留在 GitHub Releases 的 v2.1.0 tag 下。v2.1.0 的 ProductCode、产物大小与哈希仅作为历史记录保留在上文「v2.1.0 更新记录（历史）」中。
+
+## 「黑曜鎏金」整体打磨更新记录（未发布，基于 v2.1.1 之后）
+
+> 本节记录 v2.1.1 之后进行中的「黑曜鎏金」整体打磨。**本轮处于开发中、尚未发布**：版本号仍为 2.1.1，未升版本、未重建 MSI / Setup、未发布 GitHub Release；下方数据为当前仓库工作区与 `dist\秘境星仪\`（未发布开发构建）实测。上文 v2.0.0 规格、「v2.1.0 更新记录（历史）」与「v2.1.1 更新记录」保留为历史；凡与上文冲突之处（系统光标行为、宿主 ↔ 页面协议、页面构图与控件、冒烟测试隔离等），以本节为准。
+
+### 1. 状态与范围
+
+- **未发布**：`package.json`、`native/Program.cs` `APP_VERSION`、`native/app.manifest`、`installer/*` 等版本号文件均未改动；`release\秘境星仪-2.1.1-x64.msi` 与 `release\秘境星仪-2.1.1-x64-安装.exe` 仍为 v2.1.1 已发布产物，不含本轮改动。下载与安装以 v2.1.1 及 GitHub Releases 为准。
+- **开发构建产物**：`dist\秘境星仪\` 30 个文件、2,627,130 字节（约 2.5 MiB），宿主 exe 468,992 字节（v2.1.1 为 2,444,230 / 392,704）。
+- **ProductCode / UpgradeCode**：未变（未发新版本，沿用 v2.1.1 的 `{02DEF438-CB1E-440C-88C0-B8C96EBDB8EA}` / `{3F6B1C9A-72D4-4E8B-9A15-6C2D5E8F4B70}`）。
+- 本轮改动范围：原生宿主（系统光标管理、全屏检测、退出恢复）、页面（构图光影、氛围动态与视差、控制面板新开关、低占用与全屏暂停）、preload（宿主状态桥）、`fx.js` / `fx.css` 特效与星盘光标尺寸、构建脚本（光标资源生成与嵌入）、冒烟测试隔离。
+
+### 2. 新增与变更文件
+
+| 文件 | 当前大小（字节） | 本轮变更要点 |
+| --- | --- | --- |
+| `native/CursorManager.cs` | 12,936 | 新增：系统光标管理（设置持久化、嵌入资源解压、`LoadCursorFromFileW` + `SetSystemCursor` 接管、`SPI_SETCURSORS` 恢复、`RestoreHard`、测试隔离） |
+| `native/cursors/arrow.cur`、`hand.cur` | 各 30,894 | 新增：三档 32 / 48 / 64 鎏金箭头与手型光标（`scripts/gen-cursors.js` 生成物，随仓提交） |
+| `native/cursors/arrow.svg`、`hand.svg` | 2,362 / 5,039 | 新增：同 SDF 几何导出的矢量参考（64 px 档位） |
+| `native/cursors/README.md` | 6,608 | 新增：生成方式、文件清单、尺寸与热区、设计分层、校验方法、PowerShell 5.1 加载 CUR 的坑、与宿主 / 页面的关系 |
+| `scripts/gen-cursors.js` | 30,995 | 新增：零依赖生成 / 校验脚本（SDF 解析几何 + 8×8 超采样；`--check` 输出 `CHECK_OK`） |
+| `scripts/build-native.ps1` | 7,231 | 编译前检查 `native\cursors\arrow.cur` / `hand.cur` 存在；csc 增加 `/resource:...,mijing.cursor.arrow.cur` 与 `/resource:...,mijing.cursor.hand.cur` |
+| `native/Program.cs` | 11,205 | `--restore-cursors` 参数（先于 Mutex / UI，仅 `RestoreHard` 后返回 0）；注册 `ProcessExit` / `SetConsoleCtrlHandler` / `UnhandledException` / `ThreadException`；`CursorManager.Initialize()`；`cursorInitialized` 守卫与 `main-exit` 恢复 |
+| `native/HostContext.cs` | 60,240 | 托盘「黑曜鎏金系统光标」项；`SetCursorEnabled` 统一入口；处理 `setCursor`、下发 `cursorSetting`；800 ms 全屏检测与 `fullscreenApp`；退出路径恢复光标 |
+| `native/NativeMethods.cs` | 12,518 | 光标 / 全屏相关 P/Invoke 与常量：`LoadCursorFromFileW`、`SetSystemCursor`、`DestroyCursor`、`SystemParametersInfoW`、`SPI_SETCURSORS`、`OCR_NORMAL`、`OCR_HAND`、`GetForegroundWindow`、`GetWindowThreadProcessId`、`IsWindowVisible`、`GetClassNameW`、`GetWindowRect` |
+| `native/web/preload.js` | 25,104 | `window.__MJ_HOST__` 状态桥；处理 `cursorSetting` / `fullscreenApp`；`#btn-cursor` 宿主模式捕获并上报 `setCursor` |
+| `app/index.html` | 147,751 | `MJ_LAYOUT` 构图配置；Bloom / 曝光 / 暗角；金尘、呼吸、视差；`#btn-perf` / `#btn-cursor`；低占用与全屏暂停 |
+| `app/fx.js` | 67,129 | `THEME_PALETTES` 追加字段；`HOST_CURSOR_DRAW_SIZE` 30 → 28；`__MJ_FX__.pointer` / `mj-pointer`；全屏暂停；碎屏常量与 `exitShatterDone` 防重 / 2400 ms 看门狗 / 独立预览 650 ms |
+| `app/fx.css` | 18,914 | `#btn-cursor` 等新控件纳入星盘指针态；配套样式更新 |
+| `scripts/smoke.js` | 79,420 | 注射 `MIJING_TEST_NO_SYSTEM_CURSOR=1`；`REQUIRED_CHECKS` 21 → 37 项；新增 `restoreSystemCursors(exe)`、宿主日志分段分析、`pointer` / 光标开关 / 低占用 / 全屏暂停探测与 `cursorRestore` 核验；修复 CSS Nesting 下探测样式规则的兼容问题 |
+| `scripts/perf.js` | 42,327 | 实测复测并写入 `release/perf-native.txt`；基线注记已同步为开发构建 30 文件 2,627,130 字节 / exe 468,992 字节；旧 Electron 清理调用 `terminateHost(child, { restoreCursors: false })`（其不支持 `--restore-cursors`），每次原生清理输出 `cursorRestore`，采样末尾统一兜底 `--restore-cursors` |
+
+### 3. 新增与变更的宿主 ↔ 页面协议
+
+宿主 → 页面（`PostToPage`，preload 转发 / 处理）：
+
+- `{"type":"cursorSetting","enabled":true|false}`：宿主开关变化后下发；页面 `state` 首次到达时若尚未发送则补发（`SendHostStateToPage()`）；页面刷新 / 重建 / 附着成功后 `ResetPageStateFlags()` 重置已发送标记，下一次 `state` 重新下发。preload 收到后调 `setHostCursorEnabled(!!m.enabled, true)`：更新内部变量、同步 `window.__MJ_HOST__.cursorEnabled`、同步 `#btn-cursor` 的 `.active` / `aria-pressed`，并始终派发 `mj-cursor-setting`（`{enabled}`，宿主回发校正时即使值未变也派发）。
+- `{"type":"fullscreenApp","active":true|false}`：全屏检测状态变化时下发（`SendFullscreenState()`）；锁屏 / 会话断开时若原为全屏则下发 `active:false`；同样在 `state` 首次到达时补发。preload 收到后调 `applyFullscreenApp(!!m.active)`：更新 `window.__MJ_HOST__.fullscreenApp`、切换 `document.documentElement` 的 `mj-fullscreen-app` 类，并派发 `mj-fullscreen-state`（`{active}`）。
+
+页面 → 宿主（`window.chrome.webview.postMessage`）：
+
+- `{"type":"setCursor","enabled":true|false}`：控制台「鎏金光标」按钮在宿主模式下的点击由 preload 捕获（document 捕获阶段委托，仅绑定一次），`preventDefault` + `stopImmediatePropagation` 后乐观切换（`setHostCursorEnabled(next, false)`）并上报；宿主侧 `enabled` 非 bool 时忽略，否则 `SetCursorEnabled((bool)enabled, "page")`，成功后回发 `cursorSetting` 校正。独立浏览器模式不拦截，按钮仅本地切换并 toast「系统光标仅在桌面端生效」。
+
+preload 共享状态与事件：
+
+- `window.__MJ_HOST__`：`{ cursorEnabled: bool（默认 true）, fullscreenApp: bool（默认 false） }`，`publishHostState()` 复用 / 创建该对象并写入；页面可同步读取或监听事件。
+- `mj-cursor-setting`（`{enabled}`）与 `mj-fullscreen-state`（`{active}`）：`window` 上的 `CustomEvent`。
+- `html.mj-fullscreen-app`：宿主全屏应用激活态；`html.mj-power-off`：页面低占用模式关闭态；`body.mj-exiting`：碎屏退出中。
+
+其余既有消息（`cursor`、`clickEffect`、`exitShatter`、`exitShatterDone`、`state`、`log`、`hover`、`shown` 等）保持不变。
+
+### 4. 系统光标生命周期（`native/CursorManager.cs`）
+
+1. **持久化**：`%LOCALAPPDATA%\MijingXingyi\cursor-setting.txt`，内容 `enabled=1` / `enabled=0`（UTF-8，`WriteAtomic` 临时文件 + 原子替换）；缺失、空文件、读取异常或无法解析时一律默认开启。
+2. **启动应用**：`Program.Main` 在 WebView2 Runtime 检查通过后、进入消息循环前调用 `CursorManager.Initialize()`（幂等）：读取设置并记录 `[cursor] initialized enabled=1|0`；开启时 `Apply()`。
+3. **解压与接管**：`Apply()` 从嵌入资源读取 `mijing.cursor.arrow.cur` / `mijing.cursor.hand.cur`（缺失记 `[cursor] resource missing <name>`），解压到 `%LOCALAPPDATA%\MijingXingyi\cursors\arrow.cur` / `hand.cur`（目标已存在且字节长度一致时跳过重写）；`LoadCursorFromFileW` 加载后以 `SetSystemCursor` 替换 `OCR_NORMAL`(32512) / `OCR_HAND`(32649)，成功即由系统接管句柄；`SetSystemCursor` 失败时主动 `DestroyCursor` 释放。结果记 `[cursor] apply arrow=ok|skip hand=ok|skip`，失败日志还有 `load cursor failed` / `set system cursor failed` / `write cursor failed` / `apply cursor exception`。单个光标失败不影响另一个，失败静默降级为系统默认指针。
+4. **统一开关入口**：`SetEnabled(want, source)` 线程安全（`lock (Sync)`）；未初始化时先读设置并补记 `initialized` 日志；`want=true` 调 `Apply()`，`want=false` 调 `Restore(source)`；随后写设置并记 `[cursor] enabled=1|0 source=page|tray`。托盘与控制台按钮共用此入口（`HostContext.SetCursorEnabled`）。
+5. **恢复**：`Restore(reason)` 以 `SystemParametersInfoW(SPI_SETCURSORS=0x0057, 0, IntPtr.Zero, 0)` 还原系统默认指针方案，幂等、不抛异常，日志 `[cursor] restored reason=...`（调用返回 false 时补记 `restore call returned false`；异常记 `restore exception`）。`RestoreHard()` 专供崩溃 / 关机 / 进程退出线程：真实调用 `SPI_SETCURSORS`、不受测试隔离环境变量限制、使用 `Monitor.TryEnter(HardSync, 250 ms)` 防重入、任何情况下不抛异常，日志 `[cursor] restored reason=hard`。
+6. **恢复钩子**（`native/Program.cs` 与 `native/HostContext.cs`）：
+   - `--restore-cursors`：日志初始化后即判断，命中时仅执行 `CursorManager.RestoreHard()` 并返回 0，不抢单实例 Mutex、不创建窗口 / 托盘、不弹窗；用于光标残留时的离线恢复。
+   - `AppDomain.ProcessExit`（`OnProcessExit`）与 `SetConsoleCtrlHandler`（`OnConsoleCtrl`）→ `RestoreHard()`；委托保存为静态字段防 GC。
+   - `AppDomain.UnhandledException` → `RestoreHard()`；`Application.ThreadException` → `Restore("thread-exception")`。
+   - 主流程：`Application.Run(ctx)` 正常返回后、释放 `HostContext` 前调 `Restore("main-exit")`，随后再调一次（幂等）；`finally` 中仅当本实例调用过 `Initialize()`（`cursorInitialized`）时再调 `Restore("main-exit")`——第二实例不会误恢复主实例的光标。
+   - 托盘退出（`HostContext`）：碎屏分支 `QuitApp()` 在投递 `exitShatter` 之前调用 `Restore("quit-shatter")` 并停止 `fullscreenTimer`；`FinishQuit()` 调用 `Restore("finish-quit")`；`Cleanup()` 最早期调用 `Restore("cleanup")`。
+7. **测试隔离**：环境变量 `MIJING_TEST_NO_SYSTEM_CURSOR=1` 时，`Apply()` 只记 `[cursor] test-mode skip-apply enabled=1`（不写 `%LOCALAPPDATA%` 下的光标文件与设置），`Restore(reason)` 只记 `[cursor] test-mode skip-restore reason=...`，`WriteSetting` 直接跳过；`RestoreHard()` 与 `--restore-cursors` 不受该环境变量限制，始终真实恢复。该变量仅用于自动化测试，正常使用无需设置。
+8. **托盘菜单**：顺序为 `开机自启` / `黑曜鎏金系统光标`（`CheckOnClick=false`，Click → `OnCursorMenuClick` → `SetCursorEnabled(!CursorManager.Enabled, "tray")`）/ 分隔符 / `重新加载` / 分隔符 / `退出`；菜单 `Opening` 时同步 `loginMenuItem.Checked` 与 `cursorMenuItem.Checked = CursorManager.Enabled`。开关变化后宿主回发 `cursorSetting` 校正页面按钮。
+9. **已知限制**：部分安全软件（如 360 安全卫士）可能拦截未签名程序调用 `SetSystemCursor`，表现为托盘已勾选但系统指针未变化（日志见 `set system cursor failed`）；此时 `--restore-cursors` 可恢复默认。Windows PowerShell 5.1 的 `System.Drawing.Icon` 无法加载 CUR（包含系统自带 `.cur`），不能以此判定 `.cur` 有效性，详见 `native/cursors/README.md`。
+
+### 5. 前台全屏检测（`native/HostContext.cs`）
+
+- 定时器 `fullscreenTimer` 间隔 `FULLSCREEN_INTERVAL_MS = 800 ms`，仅在 `attached && !locked && !Exiting` 时检测（附着成功后 `StartFullscreenTimer()`；`QuitApp` 碎屏分支与 `Cleanup` 停表；页面刷新 / 重建后重置补发标记）。
+- `DetectForegroundFullscreen()`：取 `GetForegroundWindow()`，依次排除：空句柄；本进程窗口（`GetWindowThreadProcessId` 等于当前 PID）；不可见窗口（`IsWindowVisible`）；shell / 桌面类窗口（`Progman`、`WorkerW`、`Shell_TrayWnd`、`Shell_SecondaryTrayWnd`、`Windows.UI.Core.CoreWindow`，不区分大小写）。随后 `GetWindowRect` 与 `Screen.FromHandle(hwnd).Bounds` 比较，四边容差 `FULLSCREEN_TOLERANCE_PX = 2 px`：左 / 上 ≤ 边界 + 2 且右 / 下 ≥ 边界 − 2 判为全屏应用。
+- 状态变化时记日志 `[fullscreen] active=1 hwnd=0x... class=...` / `[fullscreen] active=0`，并下发 `{"type":"fullscreenApp","active":bool}`（`SendFullscreenState()`，成功置 `fullscreenSent`）。锁屏 / 会话断开时若处于全屏态则置 `fullscreenActive = false`、记 `[fullscreen] active=0` 并下发 `fullscreenApp(active:false)`。
+- 页面侧不自行检测全屏，仅消费 `fullscreenApp` / `html.mj-fullscreen-app`。
+
+### 6. 页面场景、构图与控件（`app/index.html`）
+
+- **构图配置** `MJ_LAYOUT`：默认 `centerXRatio: 0.55`（clamp 0.54–0.56）、`centerYOffsetRatio: 0.02`（clamp −0.06–0.08）、`outerScale: 0.93`（clamp 0.92–0.95），可由加载前设置 `window.__MJ_CONFIG__` 覆盖。`applyCameraViewOffset()` 用 `camera.setViewOffset(w, h, -dx, dy, w, h)` 将主体右移 `dx = w * (centerXRatio - 0.5)`、上移 `dy = h * centerYOffsetRatio`（避开底部任务栏与左侧图标区）；`ringsGroup.scale.setScalar(layout.outerScale)`；`idealCameraDist = Math.max(10.8, outermostRadius * 2.92)`。
+- **光影**：`BLOOM_RADIUS = 0.62`、`BLOOM_THRESHOLD = 0.72`、`TONE_EXPOSURE = 1.04`、`RING_EMISSIVE_BASE = 1.32`、`SPHERE_EMISSIVE_BASE = 1.22`；修正 `UnrealBloomPass` 构造顺序为 `(resolution, strength, radius, threshold)`（three r169）。「黑曜鎏金」环色改为香槟金 → 鎏金 → 暗铜渐变，环 / 球贴图增加细刻度、纵向冷暖、倒角高光与蚀刻线；球体保留双层 Fresnel 边缘光晕；天空 shader 加入金雾层。新增 `#mj-vignette` 暗角与左侧雾气覆盖层（`position: fixed; inset: 0; z-index: 20; pointer-events: none`，对齐 `55% 48%` 视觉中心；`body.mj-exiting #mj-vignette` 0.2 s 淡出为 0）。
+- **氛围动态与 3D 视差**：远景星辰 `starField` 1500 颗（极缓慢漂移 + 轻柔闪烁）；中景金尘 `midDustSystem` 150 颗（半径 15–33、opacity 0.20、drift 0.35、speed 0.55、softness 2.2）；近景金尘 `foreDustSystem` 120 颗（半径 4.5–14、opacity 0.40、drift 0.6、speed 1.0、softness 1.45）。两层金尘由 `buildDustLayer()` 以 `ShaderMaterial` 生成，属性 `aSize / aPhase / aShade`，uniform `uTime / uPixelRatio / uColor / uOpacity / uDrift / uSpeed / uSoftness`。呼吸动画：星环层周期 11.0 / 13.5 / 15.5 s，能量节点与全息层按 `9.0 + ((i * 1.9) % 7.0)`（9–16 s）呼吸（emissive / holo / sigil 缩放与透明度小幅起伏）。视差：`readPointerTarget()` 优先读 `window.__MJ_FX__.pointer`，缺失时回退 `mj-pointer` 事件缓存；`inside=false` 时目标归零；阻尼系数 `1 - exp(-2.6 * delta)`。
+- **控制面板新控件**：`#desktop-toggles`（`grid grid-cols-2 gap-2 mb-3.5`）内新增 `#btn-perf`「低占用」（默认 `active` + `aria-pressed="true"`，title「前台全屏应用时自动暂停渲染，降低占用」）与 `#btn-cursor`「鎏金光标」（默认 `active` + `aria-pressed="true"`，title「桌面端显示鎏金系统光标」）。
+- **低占用与全屏暂停**：`isLowPowerEnabled()` = `html` 无 `mj-power-off` 类（默认开启，`state.lowPower = true`）；`setLowPower(enabled, silent)` 切换 `mj-power-off`（存在 = 关闭）、按钮 `active` / `aria-pressed`，调用 `resetRenderBaseline()`，非静默时 toast「低占用模式已开启 / 已关闭」。`initPowerState()` 读取 `window.__MJ_HOST__.fullscreenApp` 与 `html.mj-fullscreen-app` 初始化 `state.lowPower` / `state.hostFullscreen` / `state.suspended`，在 `initScene()` 末尾调用。`shouldSuspendRendering()`：`document.hidden` 为真时跳过；`state.isPaused`（手动暂停）时保留静态渲染不跳过；低占用关闭时不跳过；碎屏退出（`body.mj-exiting`）期间不跳过；否则当前台全屏应用激活时跳过渲染。跳过期间 `__mjRendered` 不递增，rAF 继续检测恢复；恢复时调用 `resetRenderBaseline()`（`clock.start()` + `__mjFt = 0`）避免时间跳变。监听 `mj-fullscreen-state`（`active=false` 时调用 `resetRenderBaseline()`）与 `visibilitychange`（重新可见时 `resetRenderBaseline()`）。
+- **`#btn-cursor` 点击**：宿主模式（存在 `window.chrome.webview`）直接 return，由 preload 捕获并上报 `setCursor`；独立浏览器模式本地切换按钮状态并 toast「系统光标仅在桌面端生效」。
+
+### 7. 前端特效与星盘光标（`app/fx.js`、`app/fx.css`）
+
+- `THEME_PALETTES` 四套主题均追加 `champagne / champagneRgb / bronze / bronzeRgb / obsidian / obsidianRgb / spark / sparkRgb` 字段，供场景金尘与特效取色。
+- 宿主交互叠加星盘 `HOST_CURSOR_DRAW_SIZE` 由 30 px 收紧为 28 px；`#btn-cursor` 纳入独立模式星盘指针态。
+- 指针归一化：`window.__MJ_FX__.pointer = { x, y, inside }`（x / y ∈ [-1, 1]，原点为视口中心）；归一化坐标首次变化或变化量 ≥ `POINTER_EMIT_EPS = 0.012` 时派发 `mj-pointer`（`{x, y, inside}`）自定义事件；宿主 `onCursor` 与独立模式 `pointermove` 均更新；离开视口 / 失焦时归零且 `inside=false`。
+- 全屏低占用暂停：`isPowerSavingPause()` = `html.mj-fullscreen-app && !html.mj-power-off && !isExiting()`；命中时清空一次运行时特效残留后休眠（跳过更新与绘制），由 `mj-fullscreen-state` 事件、`html` 类 `MutationObserver` 或新输入经 `wakeLoop()` 唤醒；碎屏退出期间不暂停、保持全帧率。
+- 碎屏退出：`T_CRACK = 0.38`（裂纹扩散）、`T_HOLD = 0.56`（定格蓄力）、`T_TOTAL = 1.66`（碎片坠落淡出结束）；`finishShatter()` 以 `doneCalled` 防重、try/catch 兜底并保证 `exitShatterDone` 只发一次（`hostExitNotified`）；宿主退出新增 2400 ms 看门狗，超时强制收尾并回发，避免宿主苦等 3000 ms 兜底；独立浏览器预览结束后 650 ms 移除 `body.mj-exiting`。
+
+### 8. 构建与核验（未发布开发构建）
+
+1. `node scripts/gen-cursors.js` 生成 / 自检 `native/cursors/*.cur` 与 `.svg`；`node scripts/gen-cursors.js --check` 只校验不写盘，实测输出 `CHECK_OK`（退出码 0）。脚本零依赖，仅用 Node 内置 `fs` / `path`。
+2. `scripts/build-native.ps1`：编译前检查 `native/cursors/arrow.cur`、`hand.cur` 是否存在（缺失即 throw）；csc 增加 `/resource:native\cursors\arrow.cur,mijing.cursor.arrow.cur` 与 `/resource:native\cursors\hand.cur,mijing.cursor.hand.cur`；清空重建 `dist\秘境星仪\`，输出文件清单、文件数与合计并打印 `BUILD_OK`。当前产物 30 个文件、2,627,130 字节，宿主 exe 468,992 字节。
+3. `scripts/smoke.js`：启动宿主时注入 `MIJING_TEST_NO_SYSTEM_CURSOR=1`，测试过程不触碰真实系统光标、不写光标设置；新增 `restoreSystemCursors(exe)` 在收尾时执行 `exe --restore-cursors` 作为兜底真实恢复（`terminateHost` 返回 `cursorRestore` 结果）。`REQUIRED_CHECKS` 由 21 项扩展为 37 项，在原有 `hrefOk` … `cleanupOk` 之外新增 16 项：`togglesPresentOk`、`togglesInitialStateOk`、`vignetteOk`、`layoutConfigOk`、`fxApiNamesOk`、`fxPointerOk`、`hostBridgeOk`、`cursorToggleHostOk`、`perfToggleOk`、`fullscreenPauseOk`、`exitShatterGuardOk`、`cursorLogOk`、`cursorTestModeLogOk`、`cursorRestoreLogOk`、`cursorCleanupOk`、`cursorCliOk`。实测 37/37 通过、输出 `SMOKE_OK`；日志新增 `[cursor]` 行包含 `initialized enabled=1`、`test-mode skip-apply enabled=1`、`enabled=0|1 source=page`、`test-mode skip-restore reason=page`、`restored reason=hard`，WARN/ERROR 为 0。
+4. `scripts/perf.js`：实测输出 `PERF_OK` 并写入 `release/perf-native.txt`；基线核对注记已同步为「2.1.1 黑曜鎏金（含黑曜鎏金原生系统光标 cursors 资源 + CursorManager、全屏应用检测、暗角与指针 API 视觉增强）应为 30 文件 2,627,130 字节，exe 468,992 字节」，与 [6] 实测一致；[8] 清理确认逐次输出 `cursorRestore=OK(exit=0, 53–77 ms)`，采样末尾兜底 `--restore-cursors` exit=0 / 57 ms。
+5. 未执行 / 未重建：`build-msi.ps1`、`build-setup.ps1`、`verify-setup.js` 与 MSI / Setup 安装卸载验证本轮均未重新运行；`release/` 中 2.1.1 安装包仍为已发布原件。
+
+### 9. 性能实测（未发布开发构建复测）
+
+环境：Windows 11 build 26300，20 逻辑核，WebView2 159.0.0.0，Node v26.12.1，屏幕 1920×1200 @ DPR 1.25；2026-12-28 23:57–23:58 实测，来源 `release/perf-native.txt`。
+
+| 指标 | 未发布开发构建 | 旧版 Electron（同文件对比参考） |
+| --- | --- | --- |
+| 冷启动 spawn→target | 平均 439.0 ms（410–460，n=3） | 224.0 ms |
+| 冷启动 spawn→就绪 | 平均 1213.7 ms（983 / 1674 / 984，n=3） | 1869.0 ms |
+| spawn→下一帧 | 平均 1224.7 ms（992–1688） | — |
+| 空闲宿主 WorkingSet / Private | 47.5 MiB / 28.0 MiB | 152.3 MiB / 114.8 MiB |
+| 空闲子进程 WS / Private | 1100.8 MiB / 880.0 MiB（6 个） | 1031.7 MiB / 914.1 MiB（3 个） |
+| 空闲进程树 WS / Private | 1148.3 MiB / 908.0 MiB（7 进程） | 1183.9 MiB / 1028.9 MiB（4 进程） |
+| 10 s 窗口末快照（参考） | 进程树 WS 1110.4 MiB | WS 1101.7 MiB / Private 943.2 MiB |
+| 空闲 CPU（约 10 s 窗口，单核口径） | 39.29%（宿主 0.30% + 子进程 38.99%；10.379 s 窗口，4.078 s CPU） | 130.88%（宿主 3.42% + 子进程 127.46%；10.506 s 窗口，13.750 s CPU） |
+| 渲染帧率 | 55.31 fps（166 帧 / 3001.2 ms，rAF 496 次） | 81.60 fps（rAF 回调 245 帧 / 3002.4 ms） |
+| 构建产物 | `dist\秘境星仪\` 30 文件 2,627,130 字节；exe 468,992 字节 | — |
+
+注：渲染帧率口径同 v2.1.0（`window.__mjRendered` 实际渲染帧；旧版 Electron 为 rAF 回调口径）。本轮开发期间共采样两次：前一次（23:47–23:48）为 spawn→target 平均 421.3 ms、就绪平均 984.0 ms、空闲单核 CPU 49.32%、54.96 fps、宿主 WS 47.3 MiB；上表为最近一次（23:57–23:58）报告数据，两次差异（含第 2 次冷启动 1674 ms）主要来自整机负载波动。空闲内存与 v2.1.0 基准基本持平，以上仅为当次采样值。
+
+### 10. 已知限制与待办
+
+- 360 等安全软件可能拦截未签名程序调用 `SetSystemCursor`，导致系统光标未切换（日志 `set system cursor failed`）；`--restore-cursors` 可恢复默认。
+- Windows PowerShell 5.1 的 `System.Drawing.Icon` 无法加载 CUR（包括系统自带 `.cur`），`native/cursors/README.md` 提供 `LoadCursorFromFile` 校验方法。
+- 本轮未升版本、未重建 MSI / Setup、未做安装 / 卸载验证；`release/` 仍为 v2.1.1 产物。
+- 独立浏览器预览模式下「鎏金光标」仅提示「系统光标仅在桌面端生效」，不会替换系统指针。
+- 自动化测试未覆盖的范围：真实系统光标的视觉外观对比；真实碎屏退出流程（仅校验函数 / 常量存在、非退出态无 `body.mj-exiting`、`exitShatterDone` 防重）；宿主真实前台全屏窗口检测（仅验证页面 class 驱动暂停与恢复）；`MJ_LAYOUT.outerScale` 与默认 `centerYOffsetRatio` 处于模块作用域，无法从外部直接读取（仅在 `__MJ_CONFIG__` 显式覆写时校验范围，默认 `centerXRatio` 由暗角规则 `at 55% 48%` 间接验证）；原生输入通道路径与生产环境（不设 `MIJING_TEST_NO_SYSTEM_CURSOR`）下的真实光标替换 / 恢复仅经 `--restore-cursors` CLI 实测，未在冒烟测试中真实切换系统光标。
+
+### 11. 文档同步
+
+- `README.md`：功能特性、使用说明、补充说明、架构说明、性能实测复测、原生宿主模块、页面场景与构图、前端资源优化、从源码构建、目录结构、常见问题、版本历史（新增「未发布 / 开发中」条目）与相关文档已同步到本轮开发状态。
+- `native/cursors/README.md`：更新「与宿主 / 页面的关系」中宿主文件指向（`CursorManager.cs`、嵌入资源、`--restore-cursors`、测试隔离）与 `THEME_PALETTES` 字段名。
 
 ## 协作与提交
 

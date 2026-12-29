@@ -23,15 +23,28 @@ namespace MijingXingyi
         private const string WEBVIEW2_DOWNLOAD_URL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
         private const int ACTIVATE_OPEN_RETRY_COUNT = 10;
         private const int ACTIVATE_OPEN_RETRY_DELAY_MS = 100;
+        private const string RESTORE_CURSORS_ARG = "--restore-cursors";
+
+        // 委托保存为静态字段，避免被 GC 回收导致原生回调失效
+        private static EventHandler processExitHandler;
+        private static ConsoleCtrlDelegate consoleCtrlHandler;
 
         [STAThread]
         private static int Main(string[] args)
         {
             Log.Init();
 
+            // 仅恢复系统光标后退出：不启动 UI、不抢 Mutex、不弹窗
+            if (HasRestoreCursorsArg(args))
+            {
+                CursorManager.RestoreHard();
+                return 0;
+            }
+
             bool createdNew;
             bool owned = false;
             bool activateEventHandedToContext = false;
+            bool cursorInitialized = false;
             Mutex mutex = null;
             EventWaitHandle activateEvent = null;
             try
@@ -129,11 +142,38 @@ namespace MijingXingyi
                 Application.ThreadException += OnThreadException;
                 AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 
+                // 退出 / 崩溃路径恢复系统光标（ProcessExit 与 ConsoleCtrl 回调需保存委托防 GC）
+                try
+                {
+                    processExitHandler = OnProcessExit;
+                    AppDomain.CurrentDomain.ProcessExit += processExitHandler;
+                }
+                catch (Exception ex)
+                {
+                    Log.Info("[cursor] register ProcessExit failed: " + ex.Message);
+                }
+                try
+                {
+                    consoleCtrlHandler = OnConsoleCtrl;
+                    NativeMethods.SetConsoleCtrlHandler(consoleCtrlHandler, true);
+                }
+                catch (Exception ex)
+                {
+                    Log.Info("[cursor] register ConsoleCtrlHandler failed: " + ex.Message);
+                }
+
+                // 系统光标：WebView2 Runtime 检查通过后、进入消息循环前应用持久化设置
+                CursorManager.Initialize();
+                cursorInitialized = true;
+
                 using (HostContext ctx = new HostContext(activateEvent))
                 {
                     activateEventHandedToContext = true;
                     Application.Run(ctx);
+                    // Application.Run 正常返回后、释放 HostContext 前先恢复一次（幂等）
+                    CursorManager.Restore("main-exit");
                 }
+                CursorManager.Restore("main-exit");
                 Log.Info("=== host shutdown complete ===");
                 return 0;
             }
@@ -144,6 +184,10 @@ namespace MijingXingyi
             }
             finally
             {
+                if (cursorInitialized)
+                {
+                    try { CursorManager.Restore("main-exit"); } catch (Exception) { }
+                }
                 if (activateEvent != null && !activateEventHandedToContext)
                 {
                     try { activateEvent.Close(); } catch (Exception) { }
@@ -191,13 +235,36 @@ namespace MijingXingyi
             return "";
         }
 
+        private static bool HasRestoreCursorsArg(string[] args)
+        {
+            if (args == null) return false;
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], RESTORE_CURSORS_ARG, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        private static void OnProcessExit(object sender, EventArgs e)
+        {
+            CursorManager.RestoreHard();
+        }
+
+        private static bool OnConsoleCtrl(uint ctrlType)
+        {
+            CursorManager.RestoreHard();
+            return false; // 继续默认处理
+        }
+
         private static void OnThreadException(object sender, ThreadExceptionEventArgs e)
         {
+            CursorManager.Restore("thread-exception");
             Log.Error("[host] unhandled UI exception: " + e.Exception);
         }
 
         private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
         {
+            CursorManager.RestoreHard();
             Log.Error("[host] unhandled exception: " + e.ExceptionObject);
         }
     }

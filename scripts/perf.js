@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 /**
- * 性能采样（原生宿主版 2.1.1，零外部依赖，仅 Node 内置模块 + PowerShell 只读查询）
+ * 性能采样（原生宿主版 2.1.1 黑曜鎏金，零外部依赖，仅 Node 内置模块 + PowerShell 只读查询）
+ *
+ * 本轮增量：宿主含黑曜鎏金原生系统光标（cursors 资源 + CursorManager）、全屏应用检测、
+ * 暗角遮罩与指针 API 视觉增强；每次原生采样结束均通过 exe --restore-cursors 兜底恢复系统光标，
+ * 全部测量结束后再执行一次最终兜底恢复（旧 Electron 产物不支持该参数，跳过）。
  *
  * 测量项：
  *   a) 冷启动：spawn → CDP target 出现；spawn → canvas/WebGL/面板就绪（默认 3 次，可 --runs 覆盖）
@@ -543,7 +547,8 @@ async function oldElectronRun({ port, settleMs = 6000, cpuWindowMs = 10000 }) {
         /* ignore */
       }
     }
-    out.cleanup = await terminateHost(child);
+    // 旧 Electron 产物不支持 --restore-cursors，跳过兜底恢复避免重新拉起旧 Electron 进程
+    out.cleanup = await terminateHost(child, { restoreCursors: false });
   }
   out.stderrTail = truncate(stderrTail, 800);
   out.stdoutTail = truncate(stdoutTail, 800);
@@ -602,7 +607,7 @@ function stats(list) {
 
 function formatReport(ctx) {
   const L = [];
-  const { args, startedAt, finishedAt, coldRuns, steady, distStats, appStats, exeStat, oldRun, hostLog, envInfo } = ctx;
+  const { args, startedAt, finishedAt, coldRuns, steady, distStats, appStats, exeStat, oldRun, hostLog, envInfo, finalCursorRestore } = ctx;
   L.push('秘境星仪 原生宿主（C# WinForms + WebView2）性能采样报告');
   L.push('='.repeat(64));
   L.push(`采样开始: ${startedAt}`);
@@ -776,7 +781,7 @@ function formatReport(ctx) {
   L.push(`  dist 总大小:          ${appStats.bytes} 字节（${mib(appStats.bytes)} MiB）` + (distStats.files !== appStats.files ? `；dist 下共 ${distStats.files} 个文件 / ${distStats.bytes} 字节` : ''));
   L.push(`  dist\\秘境星仪 目录:   ${appStats.files} 个文件，${appStats.bytes} 字节（${mib(appStats.bytes)} MiB）`);
   L.push(`  宿主 exe:             ${exeStat.size} 字节（${mib(exeStat.size)} MiB）`);
-  L.push('  注: 基线核对——2.1.1（含 fx.css/fx.js 引导、特效与主题星盘自定义光标、60fps 帧间隔节流）应为 30 文件 2,444,230 字节，exe 392,704 字节。');
+  L.push('  注: 基线核对——2.1.1 黑曜鎏金（含黑曜鎏金原生系统光标 cursors 资源 + CursorManager、全屏应用检测、暗角与指针 API 视觉增强）应为 30 文件 2,627,130 字节，exe 468,992 字节。');
   L.push('');
 
   // ---- 旧 Electron 对比 ----
@@ -825,9 +830,16 @@ function formatReport(ctx) {
   if (steady && steady.cleanup) allCleanups.push({ label: `稳态采样 (PID ${steady.cleanup.pid})`, c: steady.cleanup });
   if (oldRun && oldRun.cleanup) allCleanups.push({ label: `旧 Electron 对比 (PID ${oldRun.cleanup.pid})`, c: oldRun.cleanup });
   for (const { label, c } of allCleanups) {
+    const cr = c.cursorRestore || null;
+    const crText = !cr
+      ? 'cursorRestore=n/a'
+      : cr.skipped
+        ? 'cursorRestore=skipped(旧 Electron 不支持)'
+        : `cursorRestore=${cr.ok ? 'OK' : 'FAIL'}(exit=${cr.exit}, ${Math.round(cr.durationMs || 0)}ms)`;
     L.push(
       `  ${label}: taskkill exit=${c.taskkillExit}, 进程已退出=${c.childExited}, ` +
-        `秘境星仪残留=${c.hostResidual.length}, UDF WebView2 残留=${c.webviewResidual.length} → ${c.ok ? 'OK' : 'FAIL'}`
+        `秘境星仪残留=${c.hostResidual.length}, UDF WebView2 残留=${c.webviewResidual.length}, ` +
+        `${crText} → ${c.ok ? 'OK' : 'FAIL'}`
     );
     if (!c.ok) {
       if (c.hostResidual.length) L.push(`    残留宿主: ${JSON.stringify(c.hostResidual)}`);
@@ -835,6 +847,13 @@ function formatReport(ctx) {
     }
   }
   if (!allCleanups.length) L.push('  无清理记录。');
+  if (finalCursorRestore) {
+    L.push(
+      `  最终兜底恢复系统光标（exe --restore-cursors）: exit=${finalCursorRestore.exit}, ` +
+        `${Math.round(finalCursorRestore.durationMs || 0)}ms → ${finalCursorRestore.ok ? 'OK' : 'FAIL'}` +
+        (finalCursorRestore.error ? `（${finalCursorRestore.error}）` : '')
+    );
+  }
   L.push('');
   L.push('备注:');
   L.push('  - 未执行 MSI 安装/卸载；未下载或安装任何组件；所有测量均针对本机现有 dist 产物直接运行。');
@@ -900,6 +919,9 @@ async function main() {
   const oldRun = await oldElectronRun({ port: args.port });
   await sleep(500);
 
+  // 全部采样与清理完成后，再执行一次 --restore-cursors 兜底恢复系统光标
+  const finalCursorRestore = smoke.restoreSystemCursors(args.exe);
+
   const distStats = dirStats(DIST_DIR);
   const appStats = dirStats(DIST_APP_DIR);
   let exeStat = { size: 0 };
@@ -940,6 +962,7 @@ async function main() {
     oldRun,
     hostLog,
     envInfo,
+    finalCursorRestore,
   });
 
   fs.mkdirSync(path.dirname(PERF_OUT), { recursive: true });
@@ -1004,8 +1027,12 @@ async function main() {
           cleanupOk: oldRun.cleanup ? !!oldRun.cleanup.ok : null,
         }
       : null,
+    finalCursorRestore,
     dist: { total: distStats, appDir: appStats, exeBytes: exeStat.size },
   };
+  if (finalCursorRestore && !finalCursorRestore.ok) {
+    summary.ok = false;
+  }
   console.log(JSON.stringify(summary, null, 2));
   console.log(summary.ok ? 'PERF_OK' : 'PERF_FAILED');
   process.exitCode = summary.ok ? 0 : 1;
